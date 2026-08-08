@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TabMigrate · 新标签页书签迁移工具</title>
+  <meta name="description" content="免费开源的新标签页插件书签迁移工具。拖入备份文件，浏览器本地自动转换，数据不上传服务器。">
+  <style>
+    :root {
+      --bg: #0f1117; --card: #1a1d27; --border: #2a2e3a;
+      --accent: #55C26A; --text: #e8eaed; --muted: #9aa0ac; --danger: #e85d75;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.6;
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+      padding: 40px 20px;
+    }
+    .container { width: 100%; max-width: 680px; }
+    header { text-align: center; margin-bottom: 32px; }
+    h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+    h1 .logo { color: var(--accent); }
+    .subtitle { color: var(--muted); font-size: 14px; margin-top: 8px; }
+    .github-link { color: var(--accent); text-decoration: none; font-size: 13px; }
+    .github-link:hover { text-decoration: underline; }
+
+    .drop-zone {
+      border: 2px dashed var(--border); border-radius: 16px;
+      background: var(--card); padding: 48px 24px; text-align: center;
+      cursor: pointer; transition: all 0.2s; margin-bottom: 24px;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent); background: #1f2330;
+    }
+    .drop-zone .icon { font-size: 48px; margin-bottom: 12px; }
+    .drop-zone .hint { color: var(--muted); font-size: 14px; }
+    .drop-zone .file-name { color: var(--accent); font-size: 13px; margin-top: 8px; word-break: break-all; }
+
+    .controls { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .control-group { flex: 1; min-width: 140px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    select {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      font-size: 14px; cursor: pointer;
+    }
+    select:focus { outline: none; border-color: var(--accent); }
+
+    .btn {
+      width: 100%; padding: 14px; border: none; border-radius: 10px;
+      background: var(--accent); color: #0f1117; font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: opacity 0.2s; margin-bottom: 16px;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+    .status {
+      padding: 12px 16px; border-radius: 8px; font-size: 14px; margin-bottom: 16px;
+      display: none;
+    }
+    .status.show { display: block; }
+    .status.success { background: #16301d; color: var(--accent); border: 1px solid #2a5c3a; }
+    .status.error { background: #301616; color: var(--danger); border: 1px solid #5c2a2a; }
+    .status.info { background: #1a2330; color: #5b8def; border: 1px solid #2a3a5c; }
+
+    .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .stat { flex: 1; min-width: 100px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px; text-align: center; }
+    .stat .num { font-size: 24px; font-weight: 700; color: var(--accent); }
+    .stat .label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px; }
+    .footer a { color: var(--accent); text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1><span class="logo">⬡</span> TabMigrate</h1>
+      <p class="subtitle">新标签页插件书签迁移工具 · 纯浏览器本地转换 · 数据不上传</p>
+      <a class="github-link" href="https://github.com/" target="_blank" rel="noopener">⭐ 在 GitHub 上查看 / 贡献新格式</a>
+    </header>
+
+    <div class="drop-zone" id="dropZone">
+      <div class="icon">📂</div>
+      <div class="hint">把备份文件拖到这里，或<strong>点击选择文件</strong></div>
+      <div class="file-name" id="fileName"></div>
+      <input type="file" id="fileInput" accept=".itabdata,.leaftab,.json" hidden>
+    </div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="sourceFormat">从（源格式）</label>
+        <select id="sourceFormat"></select>
+      </div>
+      <div class="control-group">
+        <label for="targetFormat">转换为（目标格式）</label>
+        <select id="targetFormat"></select>
+      </div>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <button class="btn" id="convertBtn" disabled>转换并下载</button>
+
+    <div class="stats" id="stats" style="display:none">
+      <div class="stat"><div class="num" id="statScenarios">0</div><div class="label">情景/分组</div></div>
+      <div class="stat"><div class="num" id="statLinks">0</div><div class="label">链接</div></div>
+      <div class="stat"><div class="num" id="statFolders">0</div><div class="label">文件夹</div></div>
+    </div>
+
+    <div class="footer">
+      <p>🔒 所有转换在你的浏览器本地完成，文件不会上传到任何服务器。</p>
+      <p>支持格式：iTab → LeafTab（更多格式欢迎贡献）</p>
+    </div>
+  </div>
+
+  <!-- 核心引擎与格式模块 -->
+  <script src="src/tabmigrate.js"></script>
+  <script src="src/formats/itab.js"></script>
+  <script src="src/formats/leaftab.js"></script>
+  <script>
+    (function () {
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      const fileNameEl = document.getElementById('fileName');
+      const sourceSelect = document.getElementById('sourceFormat');
+      const targetSelect = document.getElementById('targetFormat');
+      const convertBtn = document.getElementById('convertBtn');
+      const statusEl = document.getElementById('status');
+      const statsEl = document.getElementById('stats');
+
+      let currentFileContent = null;
+      let currentFileName = '';
+
+      // 初始化格式下拉框
+      function initFormats() {
+        const formats = TabMigrate.listFormats();
+        formats.forEach(f => {
+          const opt1 = document.createElement('option');
+          opt1.value = f.id; opt1.textContent = f.name;
+          sourceSelect.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = f.id; opt2.textContent = f.name;
+          targetSelect.appendChild(opt2);
+        });
+        // 默认：iTab -> LeafTab
+        sourceSelect.value = 'itab';
+        targetSelect.value = 'leaftab';
+      }
+
+      function showStatus(msg, type) {
+        statusEl.textContent = msg;
+        statusEl.className = 'status show ' + type;
+      }
+
+      function hideStatus() {
+        statusEl.className = 'status';
+      }
+
+      // 统计中间格式
+      function countModel(model) {
+        let links = 0, folders = 0;
+        function walk(items) {
+          items.forEach(it => {
+            if (it.kind === 'folder') { folders++; walk(it.children || []); }
+            else { links++; }
+          });
+        }
+        model.scenarios.forEach(s => walk(s.shortcuts || []));
+        return { scenarios: model.scenarios.length, links, folders };
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        currentFileName = file.name;
+        fileNameEl.textContent = '已选择: ' + file.name;
+        convertBtn.disabled = false;
+        hideStatus();
+        statsEl.style.display = 'none';
+
+        const reader = new FileReader();
+        reader.onload = e => { currentFileContent = e.target.result; };
+        reader.onerror = () => showStatus('文件读取失败', 'error');
+        reader.readAsText(file);
+      }
+
+      // 拖拽事件
+      ['dragenter', 'dragover'].forEach(ev =>
+        dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('dragover'); }));
+      ['dragleave', 'drop'].forEach(ev =>
+        dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('dragover'); }));
+      dropZone.addEventListener('drop', e => {
+        const file = e.dataTransfer.files[0];
+        handleFile(file);
+      });
+      dropZone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+      // 转换按钮
+      convertBtn.addEventListener('click', () => {
+        if (!currentFileContent) { showStatus('请先选择文件', 'error'); return; }
+        const src = sourceSelect.value;
+        const tgt = targetSelect.value;
+        if (src === tgt) { showStatus('源格式和目标格式不能相同', 'error'); return; }
+
+        try {
+          showStatus('转换中...', 'info');
+          const result = TabMigrate.convert(src, tgt, currentFileContent);
+          const targetFmt = TabMigrate.getFormat(tgt);
+          const outName = currentFileName.replace(/\.[^.]+$/, '') + '_' + tgt + (targetFmt.fileExt || '.json');
+
+          // 统计
+          const model = TabMigrate.parse(src, currentFileContent);
+          const counts = countModel(model);
+          document.getElementById('statScenarios').textContent = counts.scenarios;
+          document.getElementById('statLinks').textContent = counts.links;
+          document.getElementById('statFolders').textContent = counts.folders;
+          statsEl.style.display = 'flex';
+
+          TabMigrate.download(result, outName);
+          showStatus('✅ 转换完成，已触发下载: ' + outName, 'success');
+        } catch (err) {
+          console.error(err);
+          showStatus('❌ 转换失败: ' + err.message, 'error');
+        }
+      });
+
+      initFormats();
+    })();
+  </script>
+</body>
+</html>

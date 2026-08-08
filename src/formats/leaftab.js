@@ -1,0 +1,273 @@
+/**
+ * LeafTab 格式生成器
+ * ========================================
+ *
+ * LeafTab 新标签页插件导入格式（.leaftab）
+ * 格式：leaftab_engine_bundle，engine.files 是 路径 -> JSON字符串 的字典。
+ *
+ * 关键结构：
+ *   - scenarios.pack.json        情景模式（左侧 tab）
+ *   - shortcuts-XX.pack.json    快捷方式分片（按 hex 00-0f）
+ *   - shortcut-orders.pack.json 每个 scenario 的快捷方式排列顺序
+ *   - manifest.json / commits/ / head.json  版本控制元数据
+ *
+ * 已验证事实（来自真实 leaftab 备份分析）：
+ *   - folder shortcut 的 children 支持嵌套 kind:"folder"
+ *   - 每个 shortcut 实体必须有完整字段集，否则导入报错
+ *   - component 类型在 leaftab 中不存在
+ */
+
+(function () {
+  const TM = (typeof window !== 'undefined' ? window.TM : require('../tabmigrate.js'));
+
+  // 分片字符集（hex）
+  const SHARD_CHARS = '0123456789abcdef';
+
+  /** 将中间格式 Shortcut 转为 leaftab shortcut 实体 */
+  function shortcutToLeaf(sc, scenarioId, now, deviceId) {
+    if (sc.kind === 'folder') {
+      const children = (sc.children || []).map(c => shortcutToLeaf(c, scenarioId, now, deviceId));
+      return {
+        id: sc.id || TM.genId(),
+        type: 'shortcut',
+        scenarioId: scenarioId,
+        title: sc.title || '',
+        url: '',
+        icon: '',
+        description: '',
+        kind: 'folder',
+        children: children,
+        folderDisplayMode: 'small',
+        useOfficialIcon: true,
+        autoUseOfficialIcon: true,
+        officialIconAvailableAtSave: false,
+        officialIconColorOverride: false,
+        iconRendering: 'favicon',
+        iconColor: '',
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: deviceId,
+        revision: 1
+      };
+    }
+    // link
+    return {
+      id: sc.id || TM.genId(),
+      type: 'shortcut',
+      scenarioId: scenarioId,
+      title: sc.title || '',
+      url: sc.url || '',
+      icon: sc.icon || '',
+      description: '',
+      kind: 'link',
+      useOfficialIcon: true,
+      autoUseOfficialIcon: true,
+      officialIconAvailableAtSave: false,
+      officialIconColorOverride: false,
+      iconRendering: 'favicon',
+      iconColor: '',
+      createdAt: now,
+      updatedAt: now,
+      updatedBy: deviceId,
+      revision: 1
+    };
+  }
+
+  /** 生成最小可用的 preferences 包 */
+  function defaultPreferences(now, deviceId) {
+    const prefs = {
+      version: 2, kind: 'preferences',
+      generatedAt: now,
+      state: {
+        revision: 1, updatedAt: now, updatedBy: deviceId,
+        value: {
+          displayMode: 'fresh', openInNewTab: true,
+          searchEngine: 'system', theme: 'system',
+          language: 'zh-CN', accentColor: 'wallpaper-0',
+          shortcutIconAppearance: 'colorful'
+        }
+      }
+    };
+    return JSON.stringify(prefs, null, 2);
+  }
+
+  const leafTabFormat = {
+    id: 'leaftab',
+    name: 'LeafTab',
+    fileExt: '.leaftab',
+    description: 'LeafTab 新标签页插件导入格式',
+
+    /** leaftab 作为源时的解析（暂未实现） */
+    parse(/* raw */) {
+      throw new Error('LeafTab 解析功能尚未实现（当前仅支持 LeafTab 作为目标）');
+    },
+
+    /** 从中间格式生成 leaftab 字符串 */
+    serialize(model) {
+      const now = TM.nowISO();
+      const deviceId = 'dev_tabmigrate_' + TM.genId().replace(/-/g, '').slice(0, 20);
+      const commitId = 'cmt_' + now.replace(/[:.]/g, '-') + '_' + deviceId;
+
+      // 1. Scenarios
+      const scenarioEntities = {};
+      const scenarioOrderIds = [];
+      const shortcutOrders = {};
+      const allShortcutEntities = {};
+
+      model.scenarios.forEach((scenario, idx) => {
+        const sid = scenario.id || ('scenario_' + TM.genId());
+        scenarioEntities[sid] = {
+          id: sid, type: 'scenario',
+          name: scenario.name || ('情景' + (idx + 1)),
+          color: scenario.color || '#55C26A',
+          icon: scenario.icon || 'home',
+          archived: false,
+          createdAt: now, updatedAt: now,
+          updatedBy: deviceId, revision: 1
+        };
+        scenarioOrderIds.push(sid);
+
+        // 把该 scenario 的 shortcuts 转成 leaftab 实体
+        const entities = [];
+        (scenario.shortcuts || []).forEach(sc => {
+          const entity = shortcutToLeaf(sc, sid, now, deviceId);
+          allShortcutEntities[entity.id] = entity;
+          entities.push(entity);
+        });
+
+        shortcutOrders[sid] = {
+          type: 'shortcut-order', scenarioId: sid,
+          ids: entities.map(e => e.id),
+          updatedAt: now, updatedBy: deviceId, revision: 1
+        };
+      });
+
+      const totalScenarios = model.scenarios.length;
+      const totalShortcuts = Object.keys(allShortcutEntities).length;
+
+      // 2. 分片（00-0f 循环分配）
+      const shards = {};
+      Object.keys(allShortcutEntities).forEach((eid, i) => {
+        const sk = SHARD_CHARS[i % 16] + SHARD_CHARS[i % 16]; // 00, 11, 22 ...
+        if (!shards[sk]) shards[sk] = {};
+        shards[sk][eid] = allShortcutEntities[eid];
+      });
+
+      // 3. 各 pack 对象
+      const scenariosPack = {
+        version: 2, kind: 'scenarios', generatedAt: now,
+        entities: scenarioEntities,
+        order: { type: 'scenario-order', ids: scenarioOrderIds, updatedAt: now, updatedBy: deviceId, revision: 1 }
+      };
+
+      const ordersPack = {
+        version: 2, kind: 'shortcut-orders', generatedAt: now, orders: shortcutOrders
+      };
+
+      // 4. 构建 files 字典
+      const files = {};
+      files['leaftab/v1/packs/preferences.pack.json'] = defaultPreferences(now, deviceId);
+      files['leaftab/v1/packs/scenarios.pack.json'] = JSON.stringify(scenariosPack, null, 2);
+
+      Object.keys(shards).sort().forEach(sk => {
+        const pack = {
+          version: 2, kind: 'shortcuts', shard: sk,
+          generatedAt: now, entities: shards[sk]
+        };
+        files[`leaftab/v1/packs/shortcuts-${sk}.pack.json`] = JSON.stringify(pack, null, 2);
+      });
+
+      files['leaftab/v1/packs/custom-shortcut-icons.pack.json'] = JSON.stringify(
+        { version: 2, kind: 'custom-shortcut-icons', generatedAt: now, icons: {}, assets: {} }, null, 2);
+      files['leaftab/v1/packs/shortcut-orders.pack.json'] = JSON.stringify(ordersPack, null, 2);
+
+      // 空的 bookmark / tombstone packs
+      for (let i = 0; i < 4; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        files[`leaftab/v1/packs/bookmark-folders-${s}.pack.json`] = JSON.stringify(
+          { version: 2, kind: 'bookmark-folders', shard: s, generatedAt: now, entities: {} }, null, 2);
+      }
+      for (let i = 0; i < 16; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        files[`leaftab/v1/packs/bookmark-items-${s}.pack.json`] = JSON.stringify(
+          { version: 2, kind: 'bookmark-items', shard: s, generatedAt: now, entities: {} }, null, 2);
+      }
+      files['leaftab/v1/packs/bookmark-orders.pack.json'] = JSON.stringify(
+        { version: 2, kind: 'bookmark-orders', generatedAt: now,
+          orders: { __root__: { type: 'bookmark-order', parentId: null, ids: [], updatedAt: now, updatedBy: deviceId, revision: 1 } } },
+        null, 2);
+      for (let i = 0; i < 8; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        files[`leaftab/v1/packs/tombstones-${s}.pack.json`] = JSON.stringify(
+          { version: 2, kind: 'tombstones', shard: s, generatedAt: now, entities: {} }, null, 2);
+      }
+
+      // 5. Manifest
+      const mpacks = [
+        { kind: 'preferences', path: 'leaftab/v1/packs/preferences.pack.json', shard: null, itemCount: 1 },
+        { kind: 'scenarios', path: 'leaftab/v1/packs/scenarios.pack.json', shard: null, itemCount: totalScenarios },
+      ];
+      Object.keys(shards).sort().forEach(sk => {
+        mpacks.push({ kind: 'shortcuts', path: `leaftab/v1/packs/shortcuts-${sk}.pack.json`, shard: sk, itemCount: Object.keys(shards[sk]).length });
+      });
+      mpacks.push(
+        { kind: 'custom-shortcut-icons', path: 'leaftab/v1/packs/custom-shortcut-icons.pack.json', shard: null, itemCount: 0 },
+        { kind: 'shortcut-orders', path: 'leaftab/v1/packs/shortcut-orders.pack.json', shard: null, itemCount: totalScenarios }
+      );
+      for (let i = 0; i < 4; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        mpacks.push({ kind: 'bookmark-folders', path: `leaftab/v1/packs/bookmark-folders-${s}.pack.json`, shard: s, itemCount: 0 });
+      }
+      for (let i = 0; i < 16; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        mpacks.push({ kind: 'bookmark-items', path: `leaftab/v1/packs/bookmark-items-${s}.pack.json`, shard: s, itemCount: 0 });
+      }
+      mpacks.push({ kind: 'bookmark-orders', path: 'leaftab/v1/packs/bookmark-orders.pack.json', shard: null, itemCount: 1 });
+      for (let i = 0; i < 8; i++) {
+        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+        mpacks.push({ kind: 'tombstones', path: `leaftab/v1/packs/tombstones-${s}.pack.json`, shard: s, itemCount: 0 });
+      }
+
+      const commit = {
+        id: commitId, version: 2, deviceId: deviceId,
+        createdAt: now, parentCommitId: null,
+        manifestPath: 'leaftab/v1/manifest.json', encryption: null,
+        summary: { scenarios: totalScenarios, shortcuts: totalShortcuts, customShortcutIcons: 0, bookmarkFolders: 0, bookmarkItems: 0, tombstones: 0 }
+      };
+
+      files['leaftab/v1/manifest.json'] = JSON.stringify(
+        { version: 2, commitId: commitId, deviceId: deviceId, generatedAt: now, packs: mpacks }, null, 2);
+      files[`leaftab/v1/commits/${commitId}.json`] = JSON.stringify(commit, null, 2);
+      files['leaftab/v1/head.json'] = JSON.stringify(
+        { version: 2, commitId: commitId, updatedAt: now }, null, 2);
+
+      // 6. 顶层 bundle
+      const output = {
+        type: 'leaftab_engine_bundle',
+        version: 1,
+        exportedAt: now,
+        meta: {
+          appVersion: '2.0.6',
+          deviceId: deviceId,
+          selectedScenarioId: scenarioOrderIds[0] || '',
+          bookmarkScope: { role: 'other', pathSegments: [] },
+          exportScope: { shortcuts: true, bookmarks: false }
+        },
+        engine: {
+          schemaVersion: 2,
+          rootPath: 'leaftab/v1',
+          files: files
+        }
+      };
+
+      return JSON.stringify(output, null, 2);
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.TabMigrate.register(leafTabFormat);
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = leafTabFormat;
+  }
+})();
