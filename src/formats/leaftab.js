@@ -129,6 +129,21 @@
         });
 
       const model = TM.createModel();
+      const bookmarkFiles = {};
+      Object.keys(files)
+        .filter(path => /bookmark-(folders|items|orders).*\.pack\.json$/.test(path))
+        .forEach(path => {
+          bookmarkFiles[path] = TM.clone(readJson(path));
+        });
+      if (Object.keys(bookmarkFiles).length > 0) {
+        model.preservation.leaftab = { bookmarkFiles };
+        TM.addLoss(model, {
+          sourceFormat: 'leaftab',
+          sourceType: 'bookmark-pack',
+          title: 'LeafTab bookmarks',
+          reason: 'LeafTab bookmark packs are preserved separately and are not represented in the common shortcut model'
+        });
+      }
       const scenarioIds = (scenariosPack.order && scenariosPack.order.ids) ||
         Object.keys(scenariosPack.entities);
       const orders = (ordersPack && ordersPack.orders) || {};
@@ -299,21 +314,44 @@
         { version: 2, kind: 'custom-shortcut-icons', generatedAt: now, icons: {}, assets: {} }, null, 2);
       files['leaftab/v1/packs/shortcut-orders.pack.json'] = JSON.stringify(ordersPack, null, 2);
 
-      // 空的 bookmark / tombstone packs
-      for (let i = 0; i < 4; i++) {
-        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
-        files[`leaftab/v1/packs/bookmark-folders-${s}.pack.json`] = JSON.stringify(
-          { version: 2, kind: 'bookmark-folders', shard: s, generatedAt: now, entities: {} }, null, 2);
+      const preservedBookmarkFiles = model.preservation &&
+        model.preservation.leaftab &&
+        model.preservation.leaftab.bookmarkFiles;
+      const bookmarkPackEntries = [];
+      if (preservedBookmarkFiles && Object.keys(preservedBookmarkFiles).length > 0) {
+        Object.keys(preservedBookmarkFiles).sort().forEach(path => {
+          const pack = preservedBookmarkFiles[path];
+          files[path] = JSON.stringify(pack, null, 2);
+          const match = path.match(/bookmark-(folders|items)(?:-([0-9a-f]{2}))?\.pack\.json$/);
+          const kind = match ? `bookmark-${match[1]}` : 'bookmark-orders';
+          const shard = match && match[2] ? match[2] : null;
+          const itemCount = Object.keys((pack && pack.entities) || {}).length ||
+            Object.keys((pack && pack.orders) || {}).length;
+          bookmarkPackEntries.push({ kind, path, shard, itemCount });
+        });
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+          const packPath = `leaftab/v1/packs/bookmark-folders-${s}.pack.json`;
+          files[packPath] = JSON.stringify(
+            { version: 2, kind: 'bookmark-folders', shard: s, generatedAt: now, entities: {} }, null, 2);
+          bookmarkPackEntries.push({ kind: 'bookmark-folders', path: packPath, shard: s, itemCount: 0 });
+        }
+        for (let i = 0; i < 16; i++) {
+          const s = SHARD_CHARS[i] + SHARD_CHARS[i];
+          const packPath = `leaftab/v1/packs/bookmark-items-${s}.pack.json`;
+          files[packPath] = JSON.stringify(
+            { version: 2, kind: 'bookmark-items', shard: s, generatedAt: now, entities: {} }, null, 2);
+          bookmarkPackEntries.push({ kind: 'bookmark-items', path: packPath, shard: s, itemCount: 0 });
+        }
+        const ordersPath = 'leaftab/v1/packs/bookmark-orders.pack.json';
+        files[ordersPath] = JSON.stringify(
+          { version: 2, kind: 'bookmark-orders', generatedAt: now,
+            orders: { __root__: { type: 'bookmark-order', parentId: null, ids: [], updatedAt: now, updatedBy: deviceId, revision: 1 } } },
+          null, 2);
+        bookmarkPackEntries.push({ kind: 'bookmark-orders', path: ordersPath, shard: null, itemCount: 1 });
       }
-      for (let i = 0; i < 16; i++) {
-        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
-        files[`leaftab/v1/packs/bookmark-items-${s}.pack.json`] = JSON.stringify(
-          { version: 2, kind: 'bookmark-items', shard: s, generatedAt: now, entities: {} }, null, 2);
-      }
-      files['leaftab/v1/packs/bookmark-orders.pack.json'] = JSON.stringify(
-        { version: 2, kind: 'bookmark-orders', generatedAt: now,
-          orders: { __root__: { type: 'bookmark-order', parentId: null, ids: [], updatedAt: now, updatedBy: deviceId, revision: 1 } } },
-        null, 2);
+
       for (let i = 0; i < 8; i++) {
         const s = SHARD_CHARS[i] + SHARD_CHARS[i];
         files[`leaftab/v1/packs/tombstones-${s}.pack.json`] = JSON.stringify(
@@ -332,15 +370,7 @@
         { kind: 'custom-shortcut-icons', path: 'leaftab/v1/packs/custom-shortcut-icons.pack.json', shard: null, itemCount: 0 },
         { kind: 'shortcut-orders', path: 'leaftab/v1/packs/shortcut-orders.pack.json', shard: null, itemCount: totalScenarios }
       );
-      for (let i = 0; i < 4; i++) {
-        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
-        mpacks.push({ kind: 'bookmark-folders', path: `leaftab/v1/packs/bookmark-folders-${s}.pack.json`, shard: s, itemCount: 0 });
-      }
-      for (let i = 0; i < 16; i++) {
-        const s = SHARD_CHARS[i] + SHARD_CHARS[i];
-        mpacks.push({ kind: 'bookmark-items', path: `leaftab/v1/packs/bookmark-items-${s}.pack.json`, shard: s, itemCount: 0 });
-      }
-      mpacks.push({ kind: 'bookmark-orders', path: 'leaftab/v1/packs/bookmark-orders.pack.json', shard: null, itemCount: 1 });
+      mpacks.push(...bookmarkPackEntries);
       for (let i = 0; i < 8; i++) {
         const s = SHARD_CHARS[i] + SHARD_CHARS[i];
         mpacks.push({ kind: 'tombstones', path: `leaftab/v1/packs/tombstones-${s}.pack.json`, shard: s, itemCount: 0 });

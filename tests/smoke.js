@@ -110,6 +110,78 @@ function testPreservationRoundTrip() {
   assert.deepStrictEqual(JSON.parse(restored.content).baseConfig, { lang: 'zh-CN' });
 }
 
+function testEdgeCases() {
+  const infinityUnknown = JSON.stringify({
+    data: {
+      site: {
+        sites: [[
+          { id: 'f1', type: 'folder', name: 'F', parentId: '0' },
+          { id: 'u1', type: 'widget', name: '嵌套组件', parentId: 'f1' },
+          { id: 'a', type: 'web', name: 'A', target: 'https://a.com', parentId: '0' }
+        ]]
+      }
+    }
+  });
+  const infinityModel = TabMigrate.parse('infinity', infinityUnknown);
+  assert.strictEqual(infinityModel.preserved.length, 1);
+  const infinityOut = JSON.parse(TabMigrate.serialize('infinity', infinityModel));
+  assert.strictEqual(infinityOut.data.site.sites[0].filter(item => item.id === 'u1').length, 1);
+  assert.strictEqual(infinityOut.data.site.sites[0].find(item => item.id === 'u1').parentId, 'f1');
+
+  const leafBookmark = {
+    type: 'leaftab_engine_bundle',
+    version: 1,
+    engine: {
+      files: {
+        'leaftab/v1/packs/scenarios.pack.json': JSON.stringify({
+          entities: { s1: { id: 's1', type: 'scenario', name: '主页' } },
+          order: { ids: ['s1'] }
+        }),
+        'leaftab/v1/packs/shortcut-orders.pack.json': JSON.stringify({
+          orders: { s1: { ids: [] } }
+        }),
+        'leaftab/v1/packs/bookmark-folders-00.pack.json': JSON.stringify({
+          kind: 'bookmark-folders', entities: { bf1: { id: 'bf1', title: '书签' } }
+        }),
+        'leaftab/v1/packs/bookmark-items-00.pack.json': JSON.stringify({
+          kind: 'bookmark-items', entities: { bi1: { id: 'bi1', title: '站点', url: 'https://example.com' } }
+        }),
+        'leaftab/v1/packs/bookmark-orders.pack.json': JSON.stringify({
+          orders: { __root__: { ids: ['bf1', 'bi1'] } }
+        })
+      }
+    }
+  };
+  const leafModel = TabMigrate.parse('leaftab', leafBookmark);
+  assert.ok(leafModel.preservation.leaftab.bookmarkFiles);
+  const leafOut = JSON.parse(TabMigrate.serialize('leaftab', leafModel));
+  assert.ok(leafOut.engine.files['leaftab/v1/packs/bookmark-items-00.pack.json']);
+
+  const wetabRaw = JSON.stringify({
+    data: { 'store-icon': { icons: [{ name: '主页', children: [] }] } }
+  });
+  const wetabMeta = TabMigrate.convertDetailed('wetab', 'leaftab', wetabRaw, { preserve: true }).metadata;
+  assert.throws(
+    () => TabMigrate.convertDetailed('infinity', 'wetab', infinityUnknown, { metadata: wetabMeta }),
+    /格式不匹配/
+  );
+}
+
+function testOptionalRealSamples() {
+  [
+    ['wetab', process.env.TABMIGRATE_WETAB_SAMPLE],
+    ['infinity', process.env.TABMIGRATE_INFINITY_SAMPLE]
+  ].forEach(([formatId, file]) => {
+    if (!file || !fs.existsSync(file)) return;
+    const raw = fs.readFileSync(file, 'utf8');
+    const model = TabMigrate.parse(formatId, raw);
+    const output = TabMigrate.serialize(formatId, model);
+    const roundTrip = TabMigrate.parse(formatId, output);
+    assert.ok(roundTrip.scenarios.length > 0, formatId + ' real sample');
+    console.log('PASS real ' + formatId + ' sample:', path.basename(file));
+  });
+}
+
 function testGoldenSample() {
   const candidates = [
     'D:\\桌面软件\\浏览器下载\\iTab备份-2026-08-08 08_07.itabdata',
@@ -129,5 +201,7 @@ function testGoldenSample() {
 
 testMockRoundTrips();
 testPreservationRoundTrip();
+testEdgeCases();
 testGoldenSample();
+testOptionalRealSamples();
 console.log('PASS all TabMigrate smoke tests');

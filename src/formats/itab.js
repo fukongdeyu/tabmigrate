@@ -100,11 +100,15 @@
       .sort((a, b) => ((a.anchor || {}).index || 0) - ((b.anchor || {}).index || 0));
   }
 
-  function appendPreserved(children, model, scenario, scenarioIndex, parentTitles) {
+  function insertPreserved(children, model, scenario, scenarioIndex, parentTitles) {
     preservedForContainer(model, scenario, scenarioIndex, parentTitles)
-      .forEach(item => {
+      .forEach((item, preservedIndex) => {
         if (item.raw && typeof item.raw === 'object') {
-          children.push(TM.clone(item.raw));
+          const index = Math.min(
+            Math.max(0, Number((item.anchor || {}).index) || 0),
+            children.length
+          );
+          children.splice(index, 0, TM.clone(item.raw));
         }
       });
   }
@@ -114,7 +118,7 @@
       const children = (shortcut.children || []).map(child =>
         shortcutToChild(child, model, scenario, scenarioIndex, parentTitles.concat(shortcut.title || ''))
       );
-      appendPreserved(children, model, scenario, scenarioIndex, parentTitles.concat(shortcut.title || ''));
+      insertPreserved(children, model, scenario, scenarioIndex, parentTitles.concat(shortcut.title || ''));
       return {
         id: shortcut.id || TM.genId(),
         type: 'folder',
@@ -173,10 +177,8 @@
       });
 
       const rootExtras = {};
-      ['baseConfig', 'notes', 'todo', 'stocks'].forEach(key => {
-        if (Object.prototype.hasOwnProperty.call(data, key)) {
-          rootExtras[key] = TM.clone(data[key]);
-        }
+      Object.keys(data).forEach(key => {
+        if (key !== 'navConfig') rootExtras[key] = TM.clone(data[key]);
       });
       if (Object.keys(rootExtras).length > 0) {
         TM.addPreserved(model, {
@@ -196,7 +198,7 @@
         const children = (scenario.shortcuts || []).map(shortcut =>
           shortcutToChild(shortcut, model, scenario, idx, [])
         );
-        appendPreserved(children, model, scenario, idx, []);
+        insertPreserved(children, model, scenario, idx, []);
         return {
           id: scenario.id || TM.genId(),
           name: scenario.name || ('分组' + (idx + 1)),

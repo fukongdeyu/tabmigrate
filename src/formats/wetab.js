@@ -95,13 +95,19 @@
       JSON.stringify(anchor.parentTitles || []) === JSON.stringify(parentTitles || []);
   }
 
-  function appendPreserved(children, model, scenario, scenarioIndex, parentTitles) {
+  function insertPreserved(children, model, scenario, scenarioIndex, parentTitles) {
     (model.preserved || [])
       .filter(item => item.sourceFormat === 'wetab')
       .filter(item => matchesContainer(item, scenario, scenarioIndex, parentTitles))
       .sort((a, b) => ((a.anchor || {}).index || 0) - ((b.anchor || {}).index || 0))
       .forEach(item => {
-        if (item.raw && typeof item.raw === 'object') children.push(TM.clone(item.raw));
+        if (item.raw && typeof item.raw === 'object') {
+          const index = Math.min(
+            Math.max(0, Number((item.anchor || {}).index) || 0),
+            children.length
+          );
+          children.splice(index, 0, TM.clone(item.raw));
+        }
       });
   }
 
@@ -114,6 +120,21 @@
     }
 
     const model = TM.createModel();
+    const categoryMeta = icons.map(category => {
+      const meta = TM.clone(category);
+      delete meta.children;
+      return meta;
+    });
+    model.preservation.wetab = {
+      envelope: {
+        version: data.version,
+        branch: data.branch,
+        timestamp: data.timestamp,
+        platform: data.platform
+      },
+      data: TM.clone(data.data),
+      categoryMeta
+    };
 
     icons.forEach((category, idx) => {
       const scenario = TM.addScenario(model, {
@@ -156,7 +177,7 @@
           });
         } else if (sc.kind === 'folder') {
           const folderChildren = serializeChildren(sc.children || [], parentTitles.concat(sc.title || 'Folder'));
-          appendPreserved(folderChildren, model, scenario, scenarioIndex, parentTitles.concat(sc.title || 'Folder'));
+          insertPreserved(folderChildren, model, scenario, scenarioIndex, parentTitles.concat(sc.title || 'Folder'));
           result.push({
             id: sc.id || TM.genId(),
             type: 'folder-icon',
@@ -169,12 +190,25 @@
       }
 
       children.push(...serializeChildren(scenario.shortcuts || [], []));
-      appendPreserved(children, model, scenario, scenarioIndex, []);
+      insertPreserved(children, model, scenario, scenarioIndex, []);
 
-      return { name: scenario.name || 'Category', children };
+      const state = model.preservation && model.preservation.wetab;
+      const categoryMeta = state && state.categoryMeta && state.categoryMeta[scenarioIndex];
+      return Object.assign({}, categoryMeta || {}, {
+        name: scenario.name || 'Category',
+        children
+      });
     });
 
-    const bundle = { data: { 'store-icon': { icons: categories } } };
+    const state = model.preservation && model.preservation.wetab;
+    const data = TM.clone((state && state.data) || {});
+    data['store-icon'] = Object.assign({}, data['store-icon'] || {}, { icons: categories });
+    const bundle = Object.assign({
+      version: '2.2.42',
+      branch: 'zh',
+      timestamp: Date.now(),
+      platform: 'web'
+    }, (state && state.envelope) || {}, { timestamp: Date.now(), data });
     return JSON.stringify(bundle, null, 2);
   }
 

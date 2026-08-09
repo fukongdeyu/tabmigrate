@@ -165,6 +165,7 @@
       let currentFileContent = null;
       let currentFileName = '';
       let currentMetadataContent = null;
+      let currentMetadataName = '';
 
       // 初始化格式下拉框
       function initFormats() {
@@ -213,6 +214,7 @@
           try {
             TabMigrate.parseMetadata(content);
             currentMetadataContent = content;
+            currentMetadataName = file.name;
             metadataNameEl.textContent = '已选择恢复元数据: ' + file.name;
             showStatus('已载入恢复元数据，转换时会尝试恢复源格式专有内容。', 'info');
           } catch (e) {
@@ -234,6 +236,23 @@
         fileNameEl.textContent = '已选择: ' + mainFile.name;
         const detected = detectFormat(mainFile.name);
         if (detected) sourceSelect.value = detected.id;
+        if (!metadataFile && currentMetadataContent) {
+          let keepMetadata = false;
+          try {
+            const metadata = TabMigrate.parseMetadata(currentMetadataContent);
+            const mainBase = mainFile.name.replace(/\.[^.]+$/, '');
+            const metadataBase = currentMetadataName.replace(/\.tabmigrate-meta\.json$/i, '');
+            keepMetadata = (!metadata.lastFormat || !detected || metadata.lastFormat === detected.id) &&
+              (!metadataBase || metadataBase === mainBase);
+          } catch (e) {
+            keepMetadata = false;
+          }
+          if (!keepMetadata) {
+            currentMetadataContent = null;
+            currentMetadataName = '';
+            metadataNameEl.textContent = '';
+          }
+        }
         convertBtn.disabled = false;
         hideStatus();
         statsEl.style.display = 'none';

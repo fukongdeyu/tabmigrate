@@ -39,7 +39,7 @@
 
 /** 创建空的 NormalizedModel */
 function TM_createModel() {
-  return { schemaVersion: 1, scenarios: [], preserved: [], losses: [] };
+  return { schemaVersion: 1, scenarios: [], preserved: [], losses: [], preservation: {} };
 }
 
 /** 添加 scenario，返回该 scenario 对象 */
@@ -162,6 +162,9 @@ const TabMigrate = (function () {
     if (data.type !== 'tabmigrate-meta' || data.schemaVersion !== 1) {
       throw new Error('不支持的 TabMigrate 元数据版本');
     }
+    if (data.lastFormat && model.sourceFormat && data.lastFormat !== model.sourceFormat) {
+      throw new Error('恢复元数据与当前源文件格式不匹配');
+    }
 
     if (!model.preserved) model.preserved = [];
     const existingIds = new Set(model.preserved.map(item => item.id));
@@ -170,7 +173,7 @@ const TabMigrate = (function () {
       model.preserved.push(item);
       existingIds.add(item.id);
     });
-    model.preservation = data.preservation || model.preservation;
+    model.preservation = Object.assign({}, model.preservation || {}, data.preservation || {});
     model.metadata = data;
     return model;
   }

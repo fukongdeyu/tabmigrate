@@ -118,6 +118,17 @@
     }
 
     const model = TM.createModel();
+    model.preservation.infinity = {
+      envelope: {
+        version: data.version,
+        browserEnv: data.browserEnv,
+        editionEnv: data.editionEnv,
+        backupType: data.backupType,
+        time: data.time,
+        extVersion: data.extVersion
+      },
+      data: TM.clone(data.data)
+    };
     const colors = ['#55C26A', '#3DD6C5', '#5B8DEF', '#F5A623', '#E85D75', '#9B59B6', '#1ABC9C', '#E67E22'];
 
     sites2d.forEach((pageSites, idx) => {
@@ -131,16 +142,6 @@
       const tree = buildPageTree(pageSites, model, idx);
       tree.forEach(t => scenario.shortcuts.push(t));
 
-      pageSites.forEach((site, siteIndex) => {
-        if (!site || !site.id) return;
-        if (!['web', 'app', 'folder'].includes(site.type)) {
-          preserveUnsupported(model, site, {
-            scenarioIndex: idx,
-            parentTitles: [],
-            index: siteIndex
-          });
-        }
-      });
     });
 
     return model;
@@ -208,20 +209,26 @@
           const raw = TM.clone(item.raw);
           const path = JSON.stringify((item.anchor || {}).parentTitles || []);
           raw.parentId = foldersByPath[path] || '0';
-          sites.push(raw);
+          const index = Math.min(
+            Math.max(0, Number((item.anchor || {}).index) || 0),
+            sites.length
+          );
+          sites.splice(index, 0, raw);
         });
       return sites;
     });
 
-    const bundle = {
+    const state = model.preservation && model.preservation.infinity;
+    const data = TM.clone((state && state.data) || {});
+    data.site = Object.assign({}, data.site || {}, { sites: sites2d });
+    const bundle = Object.assign({
       version: '1.0',
       browserEnv: 'Chrome',
       editionEnv: 'standard',
       backupType: 'full',
       time: Date.now(),
-      extVersion: '2.0',
-      data: { site: { sites: sites2d } }
-    };
+      extVersion: '2.0'
+    }, (state && state.envelope) || {}, { time: Date.now(), data });
     return JSON.stringify(bundle, null, 2);
   }
 
