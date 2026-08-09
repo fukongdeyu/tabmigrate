@@ -174,8 +174,8 @@ function TM_applyEmbedded(model, value) {
     TM_clone(data.preservation || {}),
     model.preservation || {}
   );
-  model.metadata = Object.assign({}, model.metadata || {}, {
-    type: 'tabmigrate-meta',
+  model.embeddedInfo = Object.assign({}, model.embeddedInfo || {}, {
+    type: 'tabmigrate-embedded',
     schemaVersion: 1,
     originFormat: data.originFormat || data.sourceFormat || '',
     embedded: true
@@ -194,40 +194,6 @@ function TM_getEmbedded(model) {
  */
 const TabMigrate = (function () {
   const formats = {}; // id -> format module
-
-  function parseMetadata(metadata) {
-    if (!metadata) return null;
-    if (typeof metadata === 'string') {
-      try {
-        return JSON.parse(metadata);
-      } catch (e) {
-        throw new Error('无效的 TabMigrate 元数据文件');
-      }
-    }
-    return metadata;
-  }
-
-  function mergeMetadata(model, metadata) {
-    const data = parseMetadata(metadata);
-    if (!data) return model;
-    if (data.type !== 'tabmigrate-meta' || data.schemaVersion !== 1) {
-      throw new Error('不支持的 TabMigrate 元数据版本');
-    }
-    if (data.lastFormat && model.sourceFormat && data.lastFormat !== model.sourceFormat) {
-      throw new Error('恢复元数据与当前源文件格式不匹配');
-    }
-
-    if (!model.preserved) model.preserved = [];
-    const existingIds = new Set(model.preserved.map(item => item.id));
-    (data.preserved || []).forEach(item => {
-      if (!item || !item.id || existingIds.has(item.id)) return;
-      model.preserved.push(item);
-      existingIds.add(item.id);
-    });
-    model.preservation = Object.assign({}, model.preservation || {}, data.preservation || {});
-    model.metadata = data;
-    return model;
-  }
 
   return {
     /** 注册一个格式模块 */
@@ -285,10 +251,9 @@ const TabMigrate = (function () {
       return fmt.serialize(model);
     },
 
-    /** 将中间模型和旁路元数据合并后再序列化 */
+    /** 将中间模型和嵌入附加数据合并后再序列化 */
     convertDetailed(sourceFormatId, targetFormatId, rawData, options = {}) {
       const model = this.parse(sourceFormatId, rawData);
-      if (options.metadata) mergeMetadata(model, options.metadata);
       model.embeddedPayload = options.preserve
         ? this.createEmbeddedPayload(model, sourceFormatId, targetFormatId)
         : null;
@@ -298,13 +263,9 @@ const TabMigrate = (function () {
       } finally {
         delete model.embeddedPayload;
       }
-      const metadata = options.preserve
-        ? this.createMetadata(model, sourceFormatId, targetFormatId, options.sourceFileName)
-        : null;
       return {
         content,
         model,
-        metadata,
         counts: TM_countModel(model)
       };
     },
@@ -315,7 +276,7 @@ const TabMigrate = (function () {
       if (preserved.length === 0 && Object.keys(preservation).length === 0) {
         return null;
       }
-      const previous = model.metadata || {};
+      const previous = model.embeddedInfo || {};
       return {
         type: TM_EMBEDDED_TYPE,
         schemaVersion: 1,
@@ -345,35 +306,6 @@ const TabMigrate = (function () {
      */
     convert(sourceFormatId, targetFormatId, rawData) {
       return this.convertDetailed(sourceFormatId, targetFormatId, rawData).content;
-    },
-
-    /** 创建可独立下载、跨转换传递的旁路元数据 */
-    createMetadata(model, sourceFormatId, targetFormatId, sourceFileName = '') {
-      const previous = model.metadata || {};
-      return {
-        type: 'tabmigrate-meta',
-        schemaVersion: 1,
-        createdAt: TM_nowISO(),
-        originFormat: previous.originFormat || sourceFormatId,
-        lastFormat: targetFormatId,
-        sourceFileName: previous.sourceFileName || sourceFileName,
-        preserved: TM_clone(model.preserved || []),
-        preservation: TM_clone(model.preservation || {})
-      };
-    },
-
-    /** 读取并校验旁路元数据 */
-    parseMetadata(metadata) {
-      const data = parseMetadata(metadata);
-      if (!data || data.type !== 'tabmigrate-meta' || data.schemaVersion !== 1) {
-        throw new Error('无效的 TabMigrate 元数据文件');
-      }
-      return data;
-    },
-
-    /** 将旁路元数据合并进已经解析的模型 */
-    mergeMetadata(model, metadata) {
-      return mergeMetadata(model, metadata);
     },
 
     /**

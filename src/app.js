@@ -10,14 +10,9 @@
   const statusEl = document.getElementById('status');
   const statsEl = document.getElementById('stats');
   const preserveOption = document.getElementById('preserveOption');
-  const metadataButton = document.getElementById('metadataButton');
-  const metadataInput = document.getElementById('metadataInput');
-  const metadataNameEl = document.getElementById('metadataName');
 
   let currentFileContent = null;
   let currentFileName = '';
-  let currentMetadataContent = null;
-  let currentMetadataName = '';
 
   function showStatus(message, type) {
     statusEl.textContent = message;
@@ -93,57 +88,9 @@
     }
   }
 
-  function handleMetadataFile(file) {
-    if (!file) return;
-
-    readFile(file, (error, content) => {
-      if (error) {
-        showStatus(error.message, 'error');
-        return;
-      }
-
-      try {
-        TabMigrate.parseMetadata(content);
-        currentMetadataContent = content;
-        currentMetadataName = file.name;
-        metadataNameEl.textContent = '已载入旧版恢复文件：' + file.name;
-        showStatus('旧版恢复文件已载入，转换时会尝试恢复源格式专有内容。', 'info');
-      } catch (parseError) {
-        showStatus('恢复元数据无效：' + parseError.message, 'error');
-      }
-    });
-  }
-
-  function resetMetadataIfNeeded(mainFile, detectedFormat, metadataWasSelected) {
-    if (metadataWasSelected || !currentMetadataContent) return;
-
-    try {
-      const metadata = TabMigrate.parseMetadata(currentMetadataContent);
-      const mainBase = mainFile.name.replace(/\.[^.]+$/, '');
-      const metadataBase = currentMetadataName.replace(/\.tabmigrate-meta\.json$/i, '');
-      const sameFormat = !metadata.lastFormat ||
-        !detectedFormat ||
-        metadata.lastFormat === detectedFormat.id;
-      const sameFile = !metadataBase || metadataBase === mainBase;
-
-      if (sameFormat && sameFile) return;
-    } catch (error) {
-      // Invalid metadata is cleared together with unrelated metadata.
-    }
-
-    currentMetadataContent = null;
-    currentMetadataName = '';
-    metadataNameEl.textContent = '';
-  }
-
   function handleFiles(fileList) {
     const files = Array.from(fileList || []);
-    const metadataFile = files.find(file =>
-      file.name.toLowerCase().endsWith('.tabmigrate-meta.json')
-    );
-    const mainFile = files.find(file => file !== metadataFile);
-
-    if (metadataFile) handleMetadataFile(metadataFile);
+    const mainFile = files[0];
     if (!mainFile) {
       showStatus('请选择一个备份文件。', 'error');
       return;
@@ -152,7 +99,6 @@
     const detectedFormat = detectFormat(mainFile.name);
     if (detectedFormat) sourceSelect.value = detectedFormat.id;
     syncTargetOptions();
-    resetMetadataIfNeeded(mainFile, detectedFormat, Boolean(metadataFile));
 
     currentFileContent = null;
     setFileState(mainFile.name);
@@ -197,9 +143,7 @@
         targetSelect.value,
         currentFileContent,
         {
-          metadata: currentMetadataContent,
-          preserve: preserveOption.checked,
-          sourceFileName: currentFileName
+          preserve: preserveOption.checked
         }
       );
       const targetFormat = TabMigrate.getFormat(targetSelect.value);
@@ -250,11 +194,6 @@
     fileInput.value = '';
   });
 
-  metadataButton.addEventListener('click', () => metadataInput.click());
-  metadataInput.addEventListener('change', event => {
-    handleMetadataFile(event.target.files[0]);
-    metadataInput.value = '';
-  });
   swapButton.addEventListener('click', swapFormats);
   sourceSelect.addEventListener('change', syncTargetOptions);
   convertButton.addEventListener('click', convert);

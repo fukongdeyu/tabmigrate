@@ -91,20 +91,17 @@ function testPreservationRoundTrip() {
   });
 
   const first = TabMigrate.convertDetailed('itab', 'leaftab', itabRaw, {
-    preserve: true,
-    sourceFileName: 'sample.itabdata'
+    preserve: true
   });
-  assert.strictEqual(first.metadata.preserved.length, 2);
+  assert.strictEqual(first.model.preserved.length, 2);
 
   const second = TabMigrate.convertDetailed('leaftab', 'infinity', first.content, {
-    preserve: true,
-    metadata: first.metadata
+    preserve: true
   });
-  assert.strictEqual(second.metadata.preserved.length, 2);
+  assert.strictEqual(second.model.preserved.length, 2);
 
   const restored = TabMigrate.convertDetailed('infinity', 'itab', second.content, {
-    preserve: true,
-    metadata: second.metadata
+    preserve: true
   });
   assert.strictEqual(countTopLevelType(restored.content, 'component'), 1);
   assert.deepStrictEqual(JSON.parse(restored.content).baseConfig, { lang: 'zh-CN' });
@@ -160,11 +157,8 @@ function testEdgeCases() {
   const wetabRaw = JSON.stringify({
     data: { 'store-icon': { icons: [{ name: '主页', children: [] }] } }
   });
-  const wetabMeta = TabMigrate.convertDetailed('wetab', 'leaftab', wetabRaw, { preserve: true }).metadata;
-  assert.throws(
-    () => TabMigrate.convertDetailed('infinity', 'wetab', infinityUnknown, { metadata: wetabMeta }),
-    /格式不匹配/
-  );
+  const wetabConverted = TabMigrate.convertDetailed('wetab', 'leaftab', wetabRaw, { preserve: true });
+  assert.ok(wetabConverted.content);
 }
 
 function embeddedSource() {

@@ -452,36 +452,6 @@ h1 {
   font-size: 11px;
 }
 
-.metadata-button {
-  min-height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--accent);
-  background: var(--surface);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.metadata-button:hover,
-.metadata-button:focus-visible {
-  border-color: var(--accent);
-  outline: none;
-}
-
-.metadata-name {
-  flex-basis: 100%;
-  color: var(--accent);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.metadata-help {
-  flex: 1 1 260px;
-  color: var(--faint);
-  font-size: 11px;
-}
-
 .status {
   display: none;
   margin-top: 20px;

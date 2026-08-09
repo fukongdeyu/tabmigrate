@@ -117,11 +117,12 @@
               <strong>不勾选：</strong>只转换网址和文件夹，其他内容不会写入目标备份。
             </p>
             <p>
-              <strong>勾选：</strong>把这些内容写入同一个目标备份里的 TabMigrate 保留区。
+              <strong>勾选：</strong>把这些内容写入同一个目标备份文件的 TabMigrate 附加数据区。
               目标插件会忽略这段数据，之后用 TabMigrate 转回原格式时会尝试恢复。
             </p>
             <p class="advanced-warning">
-              如果你把目标文件导入插件后，又由插件重新导出一份备份，插件可能会删除它不认识的保留区。
+              这不是额外生成的文件，而是写在目标备份文件内部的一段附加数据。
+              如果你把目标文件导入插件后，又由插件重新导出一份备份，插件可能会删除它不认识的附加数据。
             </p>
           </div>
           <div class="advanced-body">
@@ -129,22 +130,9 @@
               <input type="checkbox" id="preserveOption">
               <span>
                 把专有内容写入目标备份
-                <small>放进 TabMigrate 保留区，之后转换回来时尝试恢复</small>
+                <small>写入目标备份文件的附加数据区，之后转换回来时尝试恢复</small>
               </span>
             </label>
-            <button class="metadata-button" id="metadataButton" type="button">
-              载入旧版恢复文件
-            </button>
-            <small class="metadata-help">
-              只用于兼容旧版本生成的 .tabmigrate-meta.json，新版本不再额外生成这个文件。
-            </small>
-            <input
-              id="metadataInput"
-              type="file"
-              accept=".tabmigrate-meta.json,.json"
-              hidden
-            >
-            <div class="metadata-name" id="metadataName"></div>
           </div>
         </details>
 
