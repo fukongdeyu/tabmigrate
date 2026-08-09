@@ -13,16 +13,18 @@
 
 ## ✨ 特性
 
-- **拖拽即用**：把 `.itabdata` / `.leaftab` 备份文件拖进网页，选好源/目标格式，点击转换，自动下载
+- **拖拽即用**：把 `.itabdata` / `.leaftab` / `.data` / `.infinity` 备份文件拖进网页，选好源/目标格式，点击转换，自动下载
 - **纯前端**：无需后端、无需服务器，部署到 GitHub Pages 即永久免费可用
 - **可扩展架构**：基于"中间格式"设计，新增一种插件格式只需写 2 个函数
+- **双向互转**：iTab、LeafTab、WeTab、Infinity 均支持解析和生成
+- **可选保留专有内容**：天气、日历、热搜等无法直接映射的内容可保存为 `.tabmigrate-meta.json`，以后转回源格式时尝试恢复
 - **开源协议友好**：MIT 许可证，任何人可免费使用、修改、分发
 
 ---
 
 ## 🚀 在线使用
 
-访问 **[tabmigrate.github.io](https://tabmigrate.github.io/)**（部署后替换为你自己的用户名）
+访问 **[fukongdeyu.github.io/tabmigrate](https://fukongdeyu.github.io/tabmigrate/)**（启用 GitHub Pages 后可用）
 
 或者下载本仓库，直接双击 `index.html` 也能离线用。
 
@@ -32,10 +34,12 @@
 
 | 格式 | 作为源（解析） | 作为目标（生成） |
 |------|:---:|:---:|
-| **iTab** (`.itabdata`) | ✅ | 🔜 计划中 |
-| **LeafTab** (`.leaftab`) | 🔜 计划中 | ✅ |
+| **iTab** (`.itabdata`) | ✅ | ✅ |
+| **LeafTab** (`.leaftab`) | ✅ | ✅ |
+| **WeTab** (`.data`) | ✅ | ✅ |
+| **Infinity** (`.infinity`) | ✅ | ✅ |
 
-> 想要更多格式？见下方「贡献新格式」。
+> 四种格式之间的转换都经过统一中间模型；如果目标格式不支持某些源格式专有内容，可选择额外下载恢复元数据。
 
 ---
 
@@ -55,9 +59,12 @@
 
 ```js
 NormalizedModel = {
+  schemaVersion: 1,
   scenarios: [
     { id, name, icon, color, shortcuts: [Shortcut] }
-  ]
+  ],
+  preserved: [],  // 可选：源格式专有内容的原始数据
+  losses: []       // 本次解析中无法直接映射的项目报告
 }
 
 Shortcut = {
@@ -66,6 +73,19 @@ Shortcut = {
   children: [Shortcut]   // folder 才有，link 为空
 }
 ```
+
+### 专有内容恢复
+
+默认情况下，目标文件只包含链接和文件夹，源格式专有内容会被丢弃并在页面上统计提示。
+
+勾选「保留无法直接转换的内容，稍后尝试恢复」后，网页会额外下载：
+
+```text
+目标备份文件
+目标备份文件.tabmigrate-meta.json
+```
+
+再次转换时同时选择这两个文件，TabMigrate 会按原格式、分组名称、文件夹路径和项目位置尝试恢复。恢复不是绝对保证：元数据文件丢失、分组被删除或插件版本变化都可能导致部分内容无法恢复。
 
 ---
 
@@ -133,6 +153,9 @@ Shortcut = {
 # 方式二：本地起一个静态服务器（推荐，避免某些浏览器 file:// 限制）
 python -m http.server 8080
 # 然后访问 http://localhost:8080
+
+# 运行无依赖回归测试
+node tests/smoke.js
 ```
 
 ---

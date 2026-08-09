@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TabMigrate · 新标签页书签迁移工具</title>
+  <link rel="icon" href="data:,">
   <meta name="description" content="免费开源的新标签页插件书签迁移工具。拖入备份文件，浏览器本地自动转换，数据不上传服务器。">
   <style>
     :root {
@@ -36,6 +37,18 @@
     .drop-zone .icon { font-size: 48px; margin-bottom: 12px; }
     .drop-zone .hint { color: var(--muted); font-size: 14px; }
     .drop-zone .file-name { color: var(--accent); font-size: 13px; margin-top: 8px; word-break: break-all; }
+    .metadata-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin: -8px 0 20px; color: var(--muted); font-size: 13px;
+    }
+    .metadata-row label { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); cursor: pointer; }
+    .metadata-row input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
+    .metadata-btn {
+      border: 1px solid var(--border); border-radius: 8px; background: transparent;
+      color: var(--muted); padding: 8px 10px; cursor: pointer; font-size: 12px;
+    }
+    .metadata-btn:hover { color: var(--text); border-color: var(--accent); }
+    .metadata-name { color: var(--accent); font-size: 12px; margin: -12px 0 16px; word-break: break-all; }
 
     .controls { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
     .control-group { flex: 1; min-width: 140px; }
@@ -80,15 +93,25 @@
     <header>
       <h1><span class="logo">⬡</span> TabMigrate</h1>
       <p class="subtitle">新标签页插件书签迁移工具 · 纯浏览器本地转换 · 数据不上传</p>
-      <a class="github-link" href="https://github.com/" target="_blank" rel="noopener">⭐ 在 GitHub 上查看 / 贡献新格式</a>
+      <a class="github-link" href="https://github.com/fukongdeyu/tabmigrate" target="_blank" rel="noopener">⭐ 在 GitHub 上查看 / 贡献新格式</a>
     </header>
 
     <div class="drop-zone" id="dropZone">
       <div class="icon">📂</div>
       <div class="hint">把备份文件拖到这里，或<strong>点击选择文件</strong></div>
       <div class="file-name" id="fileName"></div>
-      <input type="file" id="fileInput" accept=".itabdata,.leaftab,.json" hidden>
+      <input type="file" id="fileInput" accept=".itabdata,.leaftab,.data,.infinity,.json" multiple hidden>
     </div>
+
+    <div class="metadata-row">
+      <label>
+        <input type="checkbox" id="preserveOption">
+        保留无法直接转换的内容，稍后尝试恢复
+      </label>
+      <button class="metadata-btn" id="metadataBtn" type="button">选择已有恢复元数据</button>
+      <input type="file" id="metadataInput" accept=".tabmigrate-meta.json,.json" hidden>
+    </div>
+    <div class="metadata-name" id="metadataName"></div>
 
     <div class="controls">
       <div class="control-group">
@@ -109,11 +132,12 @@
       <div class="stat"><div class="num" id="statScenarios">0</div><div class="label">情景/分组</div></div>
       <div class="stat"><div class="num" id="statLinks">0</div><div class="label">链接</div></div>
       <div class="stat"><div class="num" id="statFolders">0</div><div class="label">文件夹</div></div>
+      <div class="stat"><div class="num" id="statPreserved">0</div><div class="label">可保留内容</div></div>
     </div>
 
     <div class="footer">
       <p>🔒 所有转换在你的浏览器本地完成，文件不会上传到任何服务器。</p>
-      <p>支持格式：iTab · WeTab · Infinity → LeafTab（更多格式欢迎贡献）</p>
+      <p>支持格式：iTab · LeafTab · WeTab · Infinity（所有转换在本地完成）</p>
     </div>
   </div>
 
@@ -133,9 +157,14 @@
       const convertBtn = document.getElementById('convertBtn');
       const statusEl = document.getElementById('status');
       const statsEl = document.getElementById('stats');
+      const preserveOption = document.getElementById('preserveOption');
+      const metadataBtn = document.getElementById('metadataBtn');
+      const metadataInput = document.getElementById('metadataInput');
+      const metadataNameEl = document.getElementById('metadataName');
 
       let currentFileContent = null;
       let currentFileName = '';
+      let currentMetadataContent = null;
 
       // 初始化格式下拉框
       function initFormats() {
@@ -163,31 +192,72 @@
         statusEl.className = 'status';
       }
 
-      // 统计中间格式
-      function countModel(model) {
-        let links = 0, folders = 0;
-        function walk(items) {
-          items.forEach(it => {
-            if (it.kind === 'folder') { folders++; walk(it.children || []); }
-            else { links++; }
-          });
-        }
-        model.scenarios.forEach(s => walk(s.shortcuts || []));
-        return { scenarios: model.scenarios.length, links, folders };
+      function detectFormat(fileName) {
+        const lower = fileName.toLowerCase();
+        return TabMigrate.listFormats().find(f =>
+          lower.endsWith((f.fileExt || '').toLowerCase())
+        ) || null;
       }
 
-      function handleFile(file) {
+      function readFile(file, callback) {
+        const reader = new FileReader();
+        reader.onload = e => callback(null, e.target.result);
+        reader.onerror = () => callback(new Error('文件读取失败'));
+        reader.readAsText(file);
+      }
+
+      function handleMetadataFile(file) {
         if (!file) return;
-        currentFileName = file.name;
-        fileNameEl.textContent = '已选择: ' + file.name;
+        readFile(file, (err, content) => {
+          if (err) { showStatus(err.message, 'error'); return; }
+          try {
+            TabMigrate.parseMetadata(content);
+            currentMetadataContent = content;
+            metadataNameEl.textContent = '已选择恢复元数据: ' + file.name;
+            showStatus('已载入恢复元数据，转换时会尝试恢复源格式专有内容。', 'info');
+          } catch (e) {
+            showStatus('恢复元数据无效: ' + e.message, 'error');
+          }
+        });
+      }
+
+      function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
+        const metadataFile = files.find(file =>
+          file.name.toLowerCase().endsWith('.tabmigrate-meta.json')
+        );
+        const mainFile = files.find(file => file !== metadataFile);
+        if (metadataFile) handleMetadataFile(metadataFile);
+        if (!mainFile) return;
+
+        currentFileName = mainFile.name;
+        fileNameEl.textContent = '已选择: ' + mainFile.name;
+        const detected = detectFormat(mainFile.name);
+        if (detected) sourceSelect.value = detected.id;
         convertBtn.disabled = false;
         hideStatus();
         statsEl.style.display = 'none';
 
-        const reader = new FileReader();
-        reader.onload = e => { currentFileContent = e.target.result; };
-        reader.onerror = () => showStatus('文件读取失败', 'error');
-        reader.readAsText(file);
+        readFile(mainFile, (err, content) => {
+          if (err) { showStatus(err.message, 'error'); return; }
+          currentFileContent = content;
+        });
+      }
+
+      function handleFile(file) {
+        if (file) handleFiles([file]);
+      }
+
+      function updateStats(counts) {
+        document.getElementById('statScenarios').textContent = counts.scenarios;
+        document.getElementById('statLinks').textContent = counts.links;
+        document.getElementById('statFolders').textContent = counts.folders;
+        document.getElementById('statPreserved').textContent = counts.preserved;
+        statsEl.style.display = 'flex';
+      }
+
+      function outputBaseName() {
+        return currentFileName.replace(/\.[^.]+$/, '') + '_' + targetSelect.value;
       }
 
       // 拖拽事件
@@ -196,11 +266,12 @@
       ['dragleave', 'drop'].forEach(ev =>
         dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('dragover'); }));
       dropZone.addEventListener('drop', e => {
-        const file = e.dataTransfer.files[0];
-        handleFile(file);
+        handleFiles(e.dataTransfer.files);
       });
       dropZone.addEventListener('click', () => fileInput.click());
-      fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+      fileInput.addEventListener('change', e => handleFiles(e.target.files));
+      metadataBtn.addEventListener('click', () => metadataInput.click());
+      metadataInput.addEventListener('change', e => handleMetadataFile(e.target.files[0]));
 
       // 转换按钮
       convertBtn.addEventListener('click', () => {
@@ -211,20 +282,27 @@
 
         try {
           showStatus('转换中...', 'info');
-          const result = TabMigrate.convert(src, tgt, currentFileContent);
+          const result = TabMigrate.convertDetailed(src, tgt, currentFileContent, {
+            metadata: currentMetadataContent,
+            preserve: preserveOption.checked,
+            sourceFileName: currentFileName
+          });
           const targetFmt = TabMigrate.getFormat(tgt);
-          const outName = currentFileName.replace(/\.[^.]+$/, '') + '_' + tgt + (targetFmt.fileExt || '.json');
+          const outName = outputBaseName() + (targetFmt.fileExt || '.json');
 
-          // 统计
-          const model = TabMigrate.parse(src, currentFileContent);
-          const counts = countModel(model);
-          document.getElementById('statScenarios').textContent = counts.scenarios;
-          document.getElementById('statLinks').textContent = counts.links;
-          document.getElementById('statFolders').textContent = counts.folders;
-          statsEl.style.display = 'flex';
+          updateStats(result.counts);
 
-          TabMigrate.download(result, outName);
-          showStatus('✅ 转换完成，已触发下载: ' + outName, 'success');
+          TabMigrate.download(result.content, outName);
+          let message = '✅ 转换完成，已触发下载: ' + outName;
+          if (preserveOption.checked && result.metadata && result.metadata.preserved.length > 0) {
+            const metaName = outputBaseName() + '.tabmigrate-meta.json';
+            TabMigrate.download(JSON.stringify(result.metadata, null, 2), metaName);
+            message += '；恢复元数据: ' + metaName;
+          }
+          if (result.counts.losses > 0) {
+            message += '。检测到 ' + result.counts.losses + ' 项源格式专有内容。';
+          }
+          showStatus(message, 'success');
         } catch (err) {
           console.error(err);
           showStatus('❌ 转换失败: ' + err.message, 'error');

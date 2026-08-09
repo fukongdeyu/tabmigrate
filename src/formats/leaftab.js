@@ -97,9 +97,127 @@
     fileExt: '.leaftab',
     description: 'LeafTab 新标签页插件导入格式',
 
-    /** leaftab 作为源时的解析（暂未实现） */
-    parse(/* raw */) {
-      throw new Error('LeafTab 解析功能尚未实现（当前仅支持 LeafTab 作为目标）');
+    /** leaftab 作为源时的解析 */
+    parse(raw) {
+      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      const files = data && data.engine && data.engine.files;
+      if (!files || typeof files !== 'object') {
+        throw new Error('无效的 LeafTab 文件：缺少 engine.files');
+      }
+
+      function readJson(path) {
+        const value = files[path];
+        if (value === undefined) return null;
+        if (typeof value === 'string') return JSON.parse(value);
+        return value;
+      }
+
+      const scenariosPath = Object.keys(files).find(path => /scenarios\.pack\.json$/.test(path));
+      const ordersPath = Object.keys(files).find(path => /shortcut-orders\.pack\.json$/.test(path));
+      const scenariosPack = scenariosPath ? readJson(scenariosPath) : null;
+      const ordersPack = ordersPath ? readJson(ordersPath) : null;
+      if (!scenariosPack || !scenariosPack.entities) {
+        throw new Error('无效的 LeafTab 文件：缺少 scenarios pack');
+      }
+
+      const entities = {};
+      Object.keys(files)
+        .filter(path => /shortcuts-[0-9a-f]{2}\.pack\.json$/.test(path))
+        .forEach(path => {
+          const pack = readJson(path);
+          Object.assign(entities, (pack && pack.entities) || {});
+        });
+
+      const model = TM.createModel();
+      const scenarioIds = (scenariosPack.order && scenariosPack.order.ids) ||
+        Object.keys(scenariosPack.entities);
+      const orders = (ordersPack && ordersPack.orders) || {};
+
+      function preserveEntity(entity, context) {
+        TM.addPreserved(model, {
+          sourceFormat: 'leaftab',
+          sourceType: entity.kind || entity.type || 'unknown',
+          raw: TM.clone(entity),
+          anchor: {
+            scenarioId: context.scenarioId,
+            scenarioName: context.scenarioName,
+            parentTitles: context.parentTitles || [],
+            index: context.index
+          }
+        });
+        TM.addLoss(model, {
+          sourceFormat: 'leaftab',
+          sourceType: entity.kind || entity.type || 'unknown',
+          title: entity.title || '',
+          reason: 'LeafTab 快捷方式类型无法直接映射到链接或文件夹',
+          anchor: {
+            scenarioName: context.scenarioName,
+            parentTitles: context.parentTitles || [],
+            index: context.index
+          }
+        });
+      }
+
+      function toShortcut(entity, context) {
+        if (!entity) return null;
+        if (entity.kind === 'folder') {
+          const rawChildren = Array.isArray(entity.children) ? entity.children : [];
+          const children = rawChildren.map((child, index) => {
+            const childEntity = typeof child === 'string' ? entities[child] : child;
+            return toShortcut(childEntity, {
+              scenarioId: context.scenarioId,
+              scenarioName: context.scenarioName,
+              parentTitles: (context.parentTitles || []).concat(entity.title || ''),
+              index
+            });
+          }).filter(Boolean);
+          return {
+            id: entity.id || TM.genId(),
+            kind: 'folder',
+            title: entity.title || '文件夹',
+            url: '',
+            icon: '',
+            children
+          };
+        }
+        if (entity.kind === 'link' || entity.type === 'shortcut' && entity.url) {
+          return {
+            id: entity.id || TM.genId(),
+            kind: 'link',
+            title: entity.title || '',
+            url: entity.url || '',
+            icon: entity.icon || '',
+            children: []
+          };
+        }
+        preserveEntity(entity, context);
+        return null;
+      }
+
+      scenarioIds.forEach((sid, scenarioIndex) => {
+        const entity = scenariosPack.entities[sid];
+        if (!entity) return;
+        const scenario = TM.addScenario(model, {
+          id: entity.id || sid,
+          name: entity.name || ('情景' + (scenarioIndex + 1)),
+          icon: entity.icon || 'home',
+          color: entity.color || '#55C26A'
+        });
+        const order = orders[sid] && orders[sid].ids;
+        const shortcutIds = Array.isArray(order) ? order :
+          Object.keys(entities).filter(id => entities[id].scenarioId === sid);
+        shortcutIds.forEach((shortcutId, index) => {
+          const shortcut = toShortcut(entities[shortcutId], {
+            scenarioId: scenario.id,
+            scenarioName: scenario.name,
+            parentTitles: [],
+            index
+          });
+          if (shortcut) scenario.shortcuts.push(shortcut);
+        });
+      });
+
+      return model;
     },
 
     /** 从中间格式生成 leaftab 字符串 */

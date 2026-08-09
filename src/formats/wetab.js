@@ -28,6 +28,83 @@
 (function () {
   const TM = (typeof window !== 'undefined' ? window.TM : require('../tabmigrate.js'));
 
+  function preserveUnsupported(model, child, context, index) {
+    const sourceType = child.type || 'unknown';
+    TM.addPreserved(model, {
+      sourceFormat: 'wetab',
+      sourceType,
+      raw: TM.clone(child),
+      anchor: {
+        scenarioName: context.scenarioName,
+        scenarioIndex: context.scenarioIndex,
+        parentTitles: context.parentTitles || [],
+        index
+      }
+    });
+    TM.addLoss(model, {
+      sourceFormat: 'wetab',
+      sourceType,
+      title: child.name || '',
+      reason: 'WeTab 项目类型无法直接映射到链接或文件夹',
+      anchor: {
+        scenarioName: context.scenarioName,
+        parentTitles: context.parentTitles || [],
+        index
+      }
+    });
+  }
+
+  function parseChildren(children, model, context) {
+    const shortcuts = [];
+    (children || []).forEach((child, index) => {
+      if (child.type === 'folder-icon') {
+        const folder = {
+          id: child.id || TM.genId(),
+          kind: 'folder',
+          title: child.name || 'Folder',
+          url: '',
+          icon: '',
+          children: parseChildren(child.children || [], model, {
+            scenarioName: context.scenarioName,
+            scenarioIndex: context.scenarioIndex,
+            parentTitles: (context.parentTitles || []).concat(child.name || 'Folder')
+          })
+        };
+        shortcuts.push(folder);
+      } else if (child.type === 'site' && child.target) {
+        shortcuts.push({
+          id: child.id || TM.genId(),
+          kind: 'link',
+          title: child.name || 'Unnamed',
+          url: child.target,
+          icon: child.bgImage || '',
+          iconBgColor: child.bgColor || ''
+        });
+      } else {
+        preserveUnsupported(model, child, context, index);
+      }
+    });
+    return shortcuts;
+  }
+
+  function matchesContainer(item, scenario, scenarioIndex, parentTitles) {
+    const anchor = item.anchor || {};
+    const sameScenario = (anchor.scenarioName && anchor.scenarioName === scenario.name) ||
+      anchor.scenarioIndex === scenarioIndex;
+    return sameScenario &&
+      JSON.stringify(anchor.parentTitles || []) === JSON.stringify(parentTitles || []);
+  }
+
+  function appendPreserved(children, model, scenario, scenarioIndex, parentTitles) {
+    (model.preserved || [])
+      .filter(item => item.sourceFormat === 'wetab')
+      .filter(item => matchesContainer(item, scenario, scenarioIndex, parentTitles))
+      .sort((a, b) => ((a.anchor || {}).index || 0) - ((b.anchor || {}).index || 0))
+      .forEach(item => {
+        if (item.raw && typeof item.raw === 'object') children.push(TM.clone(item.raw));
+      });
+  }
+
   /** 解析 WeTab 备份为中间格式 */
   function parse(raw) {
     const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -46,40 +123,11 @@
         color: '#4A90D9'
       });
 
-      (category.children || []).forEach(child => {
-        if (child.type === 'folder-icon') {
-          // Folder with nested bookmark children
-          const folderChildren = (child.children || [])
-            .filter(c => c.type === 'site' && c.target)
-            .map(c => ({
-              id: c.id || TM.genId(),
-              kind: 'link',
-              title: c.name || 'Unnamed',
-              url: c.target,
-              icon: c.bgImage || '',
-              iconBgColor: c.bgColor || '' // WeTab-specific: keep bg color as extension field
-            }));
-          scenario.shortcuts.push({
-            id: child.id || TM.genId(),
-            kind: 'folder',
-            title: child.name || 'Folder',
-            url: '',
-            icon: '',
-            children: folderChildren
-          });
-        } else if (child.type === 'site' && child.target) {
-          // Direct bookmark (not inside a folder)
-          scenario.shortcuts.push({
-            id: child.id || TM.genId(),
-            kind: 'link',
-            title: child.name || 'Unnamed',
-            url: child.target,
-            icon: child.bgImage || '',
-            iconBgColor: child.bgColor || ''
-          });
-        }
-        // Other types (widgets, etc.) are skipped
-      });
+      scenario.shortcuts.push(...parseChildren(category.children || [], model, {
+        scenarioName: scenario.name,
+        scenarioIndex: idx,
+        parentTitles: []
+      }));
     });
 
     return model;
@@ -89,12 +137,14 @@
   function serialize(model) {
     const now = Date.now();
 
-    const categories = model.scenarios.map(scenario => {
+    const categories = model.scenarios.map((scenario, scenarioIndex) => {
       const children = [];
 
-      (scenario.shortcuts || []).forEach(sc => {
+      function serializeChildren(shortcuts, parentTitles) {
+        const result = [];
+        (shortcuts || []).forEach(sc => {
         if (sc.kind === 'link' && sc.url) {
-          children.push({
+          result.push({
             id: sc.id || TM.genId(),
             type: 'site',
             name: sc.title || 'Unnamed',
@@ -105,26 +155,21 @@
             updateTime: now
           });
         } else if (sc.kind === 'folder') {
-          const folderChildren = (sc.children || [])
-            .filter(c => c.kind === 'link' && c.url)
-            .map(c => ({
-              id: c.id || TM.genId(),
-              type: 'site',
-              name: c.title || 'Unnamed',
-              target: c.url,
-              bgColor: c.iconBgColor || '',
-              bgType: c.icon ? 'image' : 'color',
-              bgImage: c.icon || '',
-              updateTime: now
-            }));
-          children.push({
+          const folderChildren = serializeChildren(sc.children || [], parentTitles.concat(sc.title || 'Folder'));
+          appendPreserved(folderChildren, model, scenario, scenarioIndex, parentTitles.concat(sc.title || 'Folder'));
+          result.push({
             id: sc.id || TM.genId(),
             type: 'folder-icon',
             name: sc.title || 'Folder',
             children: folderChildren
           });
         }
-      });
+        });
+        return result;
+      }
+
+      children.push(...serializeChildren(scenario.shortcuts || [], []));
+      appendPreserved(children, model, scenario, scenarioIndex, []);
 
       return { name: scenario.name || 'Category', children };
     });

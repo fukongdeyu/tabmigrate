@@ -28,8 +28,33 @@
 (function () {
   const TM = (typeof window !== 'undefined' ? window.TM : require('../tabmigrate.js'));
 
+  function preserveUnsupported(model, site, context, reason) {
+    const sourceType = site.type || 'unknown';
+    TM.addPreserved(model, {
+      sourceFormat: 'infinity',
+      sourceType,
+      raw: TM.clone(site),
+      anchor: {
+        scenarioIndex: context.scenarioIndex,
+        parentTitles: context.parentTitles || [],
+        index: context.index
+      }
+    });
+    TM.addLoss(model, {
+      sourceFormat: 'infinity',
+      sourceType,
+      title: site.name || '',
+      reason: reason || 'Infinity 项目类型无法直接映射到链接或文件夹',
+      anchor: {
+        scenarioIndex: context.scenarioIndex,
+        parentTitles: context.parentTitles || [],
+        index: context.index
+      }
+    });
+  }
+
   /** 构建单页内的树（按 parentId 关联） */
-  function buildPageTree(sites) {
+  function buildPageTree(sites, model, scenarioIndex) {
     const byId = {};
     sites.forEach(s => { if (s && s.id) byId[s.id] = s; });
 
@@ -47,9 +72,11 @@
       }
     });
 
-    function toShortcut(s) {
+    function toShortcut(s, parentTitles) {
       if (s.type === 'folder') {
-        const kids = (childrenOf[s.id] || []).map(toShortcut).filter(Boolean);
+        const kids = (childrenOf[s.id] || []).map(child =>
+          toShortcut(child, (parentTitles || []).concat(s.name || ''))
+        ).filter(Boolean);
         return {
           id: s.id,
           kind: 'folder',
@@ -61,7 +88,14 @@
       }
       // web / app -> bookmark
       const url = s.target || '';
-      if (!/^https?:\/\//i.test(url)) return null; // 非网页链接跳过 (e.g. app internal id)
+      if (!/^https?:\/\//i.test(url)) {
+        preserveUnsupported(model, s, {
+          scenarioIndex,
+          parentTitles: parentTitles || [],
+          index: sites.indexOf(s)
+        }, '非 HTTP(S) 地址无法转换为网页链接');
+        return null;
+      }
       return {
         id: s.id,
         kind: 'link',
@@ -72,7 +106,7 @@
       };
     }
 
-    return roots.map(toShortcut).filter(Boolean);
+    return roots.map(root => toShortcut(root, [])).filter(Boolean);
   }
 
   /** 解析 Infinity 备份为中间格式 */
@@ -94,8 +128,19 @@
         icon: 'layers',
         color: colors[idx % colors.length]
       });
-      const tree = buildPageTree(pageSites);
+      const tree = buildPageTree(pageSites, model, idx);
       tree.forEach(t => scenario.shortcuts.push(t));
+
+      pageSites.forEach((site, siteIndex) => {
+        if (!site || !site.id) return;
+        if (!['web', 'app', 'folder'].includes(site.type)) {
+          preserveUnsupported(model, site, {
+            scenarioIndex: idx,
+            parentTitles: [],
+            index: siteIndex
+          });
+        }
+      });
     });
 
     return model;
@@ -141,7 +186,32 @@
 
   /** 从中间格式序列化为 Infinity .infinity */
   function serialize(model) {
-    const sites2d = model.scenarios.map(scenario => flatten(scenario.shortcuts || [], '0'));
+    const sites2d = model.scenarios.map((scenario, scenarioIndex) => {
+      const sites = flatten(scenario.shortcuts || [], '0');
+      const foldersByPath = {};
+      function indexFolders(items, path) {
+        (items || []).forEach(item => {
+          if (item.kind === 'folder') {
+            foldersByPath[JSON.stringify(path.concat(item.title || ''))] = item.id;
+            indexFolders(item.children || [], path.concat(item.title || ''));
+          }
+        });
+      }
+      indexFolders(scenario.shortcuts || [], []);
+
+      (model.preserved || [])
+        .filter(item => item.sourceFormat === 'infinity')
+        .filter(item => ((item.anchor || {}).scenarioIndex === scenarioIndex))
+        .sort((a, b) => ((a.anchor || {}).index || 0) - ((b.anchor || {}).index || 0))
+        .forEach(item => {
+          if (!item.raw || typeof item.raw !== 'object') return;
+          const raw = TM.clone(item.raw);
+          const path = JSON.stringify((item.anchor || {}).parentTitles || []);
+          raw.parentId = foldersByPath[path] || '0';
+          sites.push(raw);
+        });
+      return sites;
+    });
 
     const bundle = {
       version: '1.0',

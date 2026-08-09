@@ -24,9 +24,12 @@
  *
  * 中间格式 NormalizedModel:
  *   {
+ *     schemaVersion: 1,
  *     scenarios: [
  *       { id, name, icon, color, shortcuts: [Shortcut] }
- *     ]
+ *     ],
+ *     preserved: [OpaqueItem],
+ *     losses: [LossReport]
  *   }
  *   Shortcut:
  *     { id, kind: 'link'|'folder', title, url, icon, children: [Shortcut] }
@@ -36,7 +39,7 @@
 
 /** 创建空的 NormalizedModel */
 function TM_createModel() {
-  return { scenarios: [] };
+  return { schemaVersion: 1, scenarios: [], preserved: [], losses: [] };
 }
 
 /** 添加 scenario，返回该 scenario 对象 */
@@ -49,6 +52,61 @@ function TM_addScenario(model, { id, name, icon = 'home', color = '#55C26A' }) {
 /** 添加 shortcut 到 scenario 的 shortcuts 列表 */
 function TM_addShortcut(scenario, shortcut) {
   scenario.shortcuts.push(shortcut);
+}
+
+/** 保存目标格式无法表达的源数据，默认不会写入目标文件 */
+function TM_addPreserved(model, item) {
+  if (!model.preserved) model.preserved = [];
+  const preserved = Object.assign({
+    id: TM_genId(),
+    sourceFormat: '',
+    sourceType: 'unknown',
+    raw: null,
+    anchor: {}
+  }, item || {});
+  model.preserved.push(preserved);
+  return preserved;
+}
+
+/** 记录本次解析中被忽略的项目 */
+function TM_addLoss(model, loss) {
+  if (!model.losses) model.losses = [];
+  model.losses.push(Object.assign({
+    sourceFormat: '',
+    sourceType: 'unknown',
+    title: '',
+    reason: '目标格式不支持',
+    anchor: {}
+  }, loss || {}));
+}
+
+/** JSON 数据的深拷贝，格式文件只处理可序列化备份数据 */
+function TM_clone(value) {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function TM_countModel(model) {
+  let links = 0;
+  let folders = 0;
+  function walk(items) {
+    (items || []).forEach(item => {
+      if (item.kind === 'folder') {
+        folders++;
+        walk(item.children);
+      } else {
+        links++;
+      }
+    });
+  }
+  (model.scenarios || []).forEach(scenario => walk(scenario.shortcuts));
+  return {
+    scenarios: (model.scenarios || []).length,
+    links,
+    folders,
+    preserved: (model.preserved || []).length,
+    losses: (model.losses || []).length
+  };
 }
 
 /** 创建 link 类型的 shortcut */
@@ -86,6 +144,37 @@ function TM_nowISO() {
 const TabMigrate = (function () {
   const formats = {}; // id -> format module
 
+  function parseMetadata(metadata) {
+    if (!metadata) return null;
+    if (typeof metadata === 'string') {
+      try {
+        return JSON.parse(metadata);
+      } catch (e) {
+        throw new Error('无效的 TabMigrate 元数据文件');
+      }
+    }
+    return metadata;
+  }
+
+  function mergeMetadata(model, metadata) {
+    const data = parseMetadata(metadata);
+    if (!data) return model;
+    if (data.type !== 'tabmigrate-meta' || data.schemaVersion !== 1) {
+      throw new Error('不支持的 TabMigrate 元数据版本');
+    }
+
+    if (!model.preserved) model.preserved = [];
+    const existingIds = new Set(model.preserved.map(item => item.id));
+    (data.preserved || []).forEach(item => {
+      if (!item || !item.id || existingIds.has(item.id)) return;
+      model.preserved.push(item);
+      existingIds.add(item.id);
+    });
+    model.preservation = data.preservation || model.preservation;
+    model.metadata = data;
+    return model;
+  }
+
   return {
     /** 注册一个格式模块 */
     register(format) {
@@ -120,7 +209,14 @@ const TabMigrate = (function () {
           // 如果不是 JSON，直接传原字符串给 parse（格式自己处理）
         }
       }
-      return fmt.parse(rawData);
+      const model = fmt.parse(rawData);
+      if (!model || !Array.isArray(model.scenarios)) {
+        throw new Error('格式解析器没有返回有效的 NormalizedModel');
+      }
+      model.sourceFormat = sourceFormatId;
+      if (!Array.isArray(model.preserved)) model.preserved = [];
+      if (!Array.isArray(model.losses)) model.losses = [];
+      return model;
     },
 
     /**
@@ -135,13 +231,57 @@ const TabMigrate = (function () {
       return fmt.serialize(model);
     },
 
+    /** 将中间模型和旁路元数据合并后再序列化 */
+    convertDetailed(sourceFormatId, targetFormatId, rawData, options = {}) {
+      const model = this.parse(sourceFormatId, rawData);
+      if (options.metadata) mergeMetadata(model, options.metadata);
+      const content = this.serialize(targetFormatId, model);
+      const metadata = options.preserve
+        ? this.createMetadata(model, sourceFormatId, targetFormatId, options.sourceFileName)
+        : null;
+      return {
+        content,
+        model,
+        metadata,
+        counts: TM_countModel(model)
+      };
+    },
+
     /**
      * 完整转换流程：源文件 → 目标文件
      * @returns {string} 目标文件内容
      */
     convert(sourceFormatId, targetFormatId, rawData) {
-      const model = this.parse(sourceFormatId, rawData);
-      return this.serialize(targetFormatId, model);
+      return this.convertDetailed(sourceFormatId, targetFormatId, rawData).content;
+    },
+
+    /** 创建可独立下载、跨转换传递的旁路元数据 */
+    createMetadata(model, sourceFormatId, targetFormatId, sourceFileName = '') {
+      const previous = model.metadata || {};
+      return {
+        type: 'tabmigrate-meta',
+        schemaVersion: 1,
+        createdAt: TM_nowISO(),
+        originFormat: previous.originFormat || sourceFormatId,
+        lastFormat: targetFormatId,
+        sourceFileName: previous.sourceFileName || sourceFileName,
+        preserved: TM_clone(model.preserved || []),
+        preservation: TM_clone(model.preservation || {})
+      };
+    },
+
+    /** 读取并校验旁路元数据 */
+    parseMetadata(metadata) {
+      const data = parseMetadata(metadata);
+      if (!data || data.type !== 'tabmigrate-meta' || data.schemaVersion !== 1) {
+        throw new Error('无效的 TabMigrate 元数据文件');
+      }
+      return data;
+    },
+
+    /** 将旁路元数据合并进已经解析的模型 */
+    mergeMetadata(model, metadata) {
+      return mergeMetadata(model, metadata);
     },
 
     /**
@@ -166,8 +306,33 @@ const TabMigrate = (function () {
 // 挂载到 window（浏览器环境）或 module.exports（Node 测试环境）
 if (typeof window !== 'undefined') {
   window.TabMigrate = TabMigrate;
-  window.TM = { createModel: TM_createModel, addScenario: TM_addScenario, addShortcut: TM_addShortcut, makeLink: TM_makeLink, makeFolder: TM_makeFolder, genId: TM_genId, nowISO: TM_nowISO };
+  window.TM = {
+    createModel: TM_createModel,
+    addScenario: TM_addScenario,
+    addShortcut: TM_addShortcut,
+    addPreserved: TM_addPreserved,
+    addLoss: TM_addLoss,
+    clone: TM_clone,
+    countModel: TM_countModel,
+    makeLink: TM_makeLink,
+    makeFolder: TM_makeFolder,
+    genId: TM_genId,
+    nowISO: TM_nowISO
+  };
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TabMigrate, TM_createModel, TM_addScenario, TM_addShortcut, TM_makeLink, TM_makeFolder, TM_genId, TM_nowISO };
+  module.exports = {
+    TabMigrate,
+    TM_createModel,
+    TM_addScenario,
+    TM_addShortcut,
+    TM_addPreserved,
+    TM_addLoss,
+    TM_clone,
+    TM_countModel,
+    TM_makeLink,
+    TM_makeFolder,
+    TM_genId,
+    TM_nowISO
+  };
 }
