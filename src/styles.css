@@ -394,6 +394,32 @@ h1 {
   font-size: 12px;
 }
 
+.advanced-explanation {
+  max-width: 720px;
+  margin: 13px 0 2px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+
+.advanced-explanation p {
+  margin: 0;
+}
+
+.advanced-explanation p + p {
+  margin-top: 7px;
+}
+
+.advanced-explanation strong {
+  color: var(--ink);
+}
+
+.advanced-warning {
+  color: #8a632d;
+}
+
 .advanced-body {
   display: flex;
   flex-wrap: wrap;
@@ -448,6 +474,12 @@ h1 {
   color: var(--accent);
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+.metadata-help {
+  flex: 1 1 260px;
+  color: var(--faint);
+  font-size: 11px;
 }
 
 .status {

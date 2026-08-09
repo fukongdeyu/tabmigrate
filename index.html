@@ -103,11 +103,27 @@
           </div>
         </div>
 
-        <details class="advanced">
+        <details class="advanced" open>
           <summary>
-            <span>更多选项</span>
-            <span class="advanced-hint">默认关闭</span>
+            <span>保留专有内容（可选）</span>
+            <span class="advanced-hint">默认不写入</span>
           </summary>
+          <div class="advanced-explanation">
+            <p>
+              有些备份除了网址和文件夹，还包含天气、待办、笔记、搜索引擎或插件组件。
+              这些内容通常不能直接转换到另一种插件。
+            </p>
+            <p>
+              <strong>不勾选：</strong>只转换网址和文件夹，其他内容不会写入目标备份。
+            </p>
+            <p>
+              <strong>勾选：</strong>把这些内容写入同一个目标备份里的 TabMigrate 保留区。
+              目标插件会忽略这段数据，之后用 TabMigrate 转回原格式时会尝试恢复。
+            </p>
+            <p class="advanced-warning">
+              如果你把目标文件导入插件后，又由插件重新导出一份备份，插件可能会删除它不认识的保留区。
+            </p>
+          </div>
           <div class="advanced-body">
             <label class="check-row">
               <input type="checkbox" id="preserveOption">
@@ -119,6 +135,9 @@
             <button class="metadata-button" id="metadataButton" type="button">
               载入旧版恢复文件
             </button>
+            <small class="metadata-help">
+              只用于兼容旧版本生成的 .tabmigrate-meta.json，新版本不再额外生成这个文件。
+            </small>
             <input
               id="metadataInput"
               type="file"
