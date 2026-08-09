@@ -2,8 +2,9 @@
 
 > 新标签页插件书签迁移工具 · 纯前端 · 免费开源 · 数据不出本机
 
-[![GitHub Pages](https://img.shields.io/badge/demo-GitHub%20Pages-blue)](https://tabmigrate.github.io/)
+[![GitHub Pages](https://img.shields.io/badge/demo-GitHub%20Pages-blue)](https://fukongdeyu.github.io/tabmigrate/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Quality](https://github.com/fukongdeyu/tabmigrate/actions/workflows/quality.yml/badge.svg)](https://github.com/fukongdeyu/tabmigrate/actions/workflows/quality.yml)
 
 把你旧的新标签页插件（如 iTab）的书签/快捷方式备份，拖进网页，**浏览器本地**一键转换成另一家插件（如 LeafTab）的导入格式，自动下载。
 
@@ -24,9 +25,19 @@
 
 ## 🚀 在线使用
 
-访问 **[fukongdeyu.github.io/tabmigrate](https://fukongdeyu.github.io/tabmigrate/)**（启用 GitHub Pages 后可用）
+访问 **[fukongdeyu.github.io/tabmigrate](https://fukongdeyu.github.io/tabmigrate/)**。
 
 或者下载本仓库，直接双击 `index.html` 也能离线用。
+
+## ☁️ Cloudflare Pages
+
+这是一个纯静态站点，Cloudflare Pages 的构建设置可以使用：
+
+- Production branch：`main`
+- Build command：留空
+- Build output directory：`.`
+
+仓库中的 `wrangler.toml` 也保留了同样的静态发布目录，便于使用 Cloudflare Pages 的 Git 集成或 Direct Upload。不要把账号密钥、Cookie 或备份文件提交到仓库。
 
 ---
 

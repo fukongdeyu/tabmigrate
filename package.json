@@ -1,0 +1,21 @@
+{
+  "name": "tabmigrate",
+  "version": "0.2.0",
+  "description": "在浏览器本地转换新标签页插件备份格式。",
+  "private": false,
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "check": "node --check src/tabmigrate.js && node --check src/formats/itab.js && node --check src/formats/leaftab.js && node --check src/formats/wetab.js && node --check src/formats/infinity.js && node --check tests/smoke.js",
+    "test": "node tests/smoke.js",
+    "verify": "npm run check && npm test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fukongdeyu/tabmigrate.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fukongdeyu/tabmigrate/issues"
+  },
+  "homepage": "https://fukongdeyu.github.io/tabmigrate/"
+}
