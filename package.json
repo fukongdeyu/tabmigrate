@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "commonjs",
   "scripts": {
-    "check": "node --check src/tabmigrate.js && node --check src/formats/itab.js && node --check src/formats/leaftab.js && node --check src/formats/wetab.js && node --check src/formats/infinity.js && node --check tests/smoke.js",
+    "check": "node --check src/tabmigrate.js && node --check src/app.js && node --check src/formats/itab.js && node --check src/formats/leaftab.js && node --check src/formats/wetab.js && node --check src/formats/infinity.js && node --check tests/smoke.js",
     "test": "node tests/smoke.js",
     "verify": "npm run check && npm test"
   },

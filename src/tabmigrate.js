@@ -20,7 +20,7 @@
  *   }
  *
  * 新增一种格式：在 src/formats/ 下新建文件，实现上述接口，
- * 然后在 src/formats/index.js 的 FORMATS 数组里注册即可。
+ * 然后在 index.html 中按顺序引入即可。
  *
  * 中间格式 NormalizedModel:
  *   {
