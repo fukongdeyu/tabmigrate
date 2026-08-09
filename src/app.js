@@ -78,6 +78,19 @@
 
     sourceSelect.value = 'itab';
     targetSelect.value = 'leaftab';
+    syncTargetOptions();
+  }
+
+  function syncTargetOptions() {
+    const sourceId = sourceSelect.value;
+    const options = Array.from(targetSelect.options);
+    options.forEach(option => {
+      option.disabled = option.value === sourceId;
+    });
+    if (targetSelect.value === sourceId) {
+      const next = options.find(option => !option.disabled);
+      if (next) targetSelect.value = next.value;
+    }
   }
 
   function handleMetadataFile(file) {
@@ -93,8 +106,8 @@
         TabMigrate.parseMetadata(content);
         currentMetadataContent = content;
         currentMetadataName = file.name;
-        metadataNameEl.textContent = '已载入：' + file.name;
-        showStatus('恢复元数据已载入，转换时会尝试恢复源格式专有内容。', 'info');
+        metadataNameEl.textContent = '已载入旧版恢复文件：' + file.name;
+        showStatus('旧版恢复文件已载入，转换时会尝试恢复源格式专有内容。', 'info');
       } catch (parseError) {
         showStatus('恢复元数据无效：' + parseError.message, 'error');
       }
@@ -138,6 +151,7 @@
 
     const detectedFormat = detectFormat(mainFile.name);
     if (detectedFormat) sourceSelect.value = detectedFormat.id;
+    syncTargetOptions();
     resetMetadataIfNeeded(mainFile, detectedFormat, Boolean(metadataFile));
 
     currentFileContent = null;
@@ -162,6 +176,7 @@
     const source = sourceSelect.value;
     sourceSelect.value = targetSelect.value;
     targetSelect.value = source;
+    syncTargetOptions();
   }
 
   function convert() {
@@ -194,15 +209,6 @@
       TabMigrate.download(result.content, outputName);
 
       let message = '转换完成，已开始下载：' + outputName;
-      if (preserveOption.checked && result.metadata &&
-        result.metadata.preserved.length > 0) {
-        const metadataName = outputBaseName() + '.tabmigrate-meta.json';
-        TabMigrate.download(
-          JSON.stringify(result.metadata, null, 2),
-          metadataName
-        );
-        message += '；恢复元数据：' + metadataName;
-      }
       if (result.counts.losses > 0) {
         message += '。有 ' + result.counts.losses + ' 项内容未直接映射。';
       }
@@ -250,6 +256,7 @@
     metadataInput.value = '';
   });
   swapButton.addEventListener('click', swapFormats);
+  sourceSelect.addEventListener('change', syncTargetOptions);
   convertButton.addEventListener('click', convert);
 
   initFormats();

@@ -104,6 +104,7 @@
       if (!files || typeof files !== 'object') {
         throw new Error('无效的 LeafTab 文件：缺少 engine.files');
       }
+      const embedded = TM.parseEmbedded(data && data.meta && data.meta.__tabmigrate);
 
       function readJson(path) {
         const value = files[path];
@@ -231,6 +232,7 @@
           if (shortcut) scenario.shortcuts.push(shortcut);
         });
       });
+      TM.applyEmbedded(model, embedded);
 
       return model;
     },
@@ -407,6 +409,8 @@
           files: files
         }
       };
+      const embedded = TM.getEmbedded(model);
+      if (embedded) output.meta.__tabmigrate = embedded;
 
       return JSON.stringify(output, null, 2);
     }

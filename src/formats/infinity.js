@@ -111,7 +111,9 @@
 
   /** 解析 Infinity 备份为中间格式 */
   function parse(raw) {
-    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const data = TM.clone(typeof raw === 'string' ? JSON.parse(raw) : raw);
+    const embedded = TM.parseEmbedded(data && data.data && data.data.__tabmigrate);
+    if (data && data.data) delete data.data.__tabmigrate;
     const sites2d = (data && data.data && data.data.site && data.data.site.sites);
     if (!Array.isArray(sites2d)) {
       throw new Error('Invalid Infinity backup: missing data.site.sites');
@@ -143,6 +145,7 @@
       tree.forEach(t => scenario.shortcuts.push(t));
 
     });
+    TM.applyEmbedded(model, embedded);
 
     return model;
   }
@@ -229,6 +232,8 @@
       time: Date.now(),
       extVersion: '2.0'
     }, (state && state.envelope) || {}, { time: Date.now(), data });
+    const embedded = TM.getEmbedded(model);
+    if (embedded) data.__tabmigrate = embedded;
     return JSON.stringify(bundle, null, 2);
   }
 

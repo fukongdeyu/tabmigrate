@@ -149,6 +149,9 @@
       if (typeof data === 'string') {
         data = JSON.parse(data);
       }
+      data = TM.clone(data);
+      const embedded = TM.parseEmbedded(data.__tabmigrate);
+      delete data.__tabmigrate;
 
       if (!data.navConfig || !Array.isArray(data.navConfig)) {
         throw new Error('无效的 iTab 文件：缺少 navConfig 数组');
@@ -188,6 +191,7 @@
           anchor: {}
         });
       }
+      TM.applyEmbedded(model, embedded);
 
       return model;
     },
@@ -218,6 +222,8 @@
         item.sourceFormat === 'itab' && item.sourceType === 'itab-root'
       );
       if (root && root.raw) Object.assign(output, TM.clone(root.raw));
+      const embedded = TM.getEmbedded(model);
+      if (embedded) output.__tabmigrate = embedded;
       return JSON.stringify(output, null, 2);
     }
   };

@@ -113,7 +113,9 @@
 
   /** 解析 WeTab 备份为中间格式 */
   function parse(raw) {
-    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const data = TM.clone(typeof raw === 'string' ? JSON.parse(raw) : raw);
+    const embedded = TM.parseEmbedded(data && data.data && data.data.__tabmigrate);
+    if (data && data.data) delete data.data.__tabmigrate;
     const icons = (data && data.data && data.data['store-icon'] && data.data['store-icon'].icons);
     if (!Array.isArray(icons)) {
       throw new Error('Invalid WeTab backup: missing data.store-icon.icons');
@@ -150,6 +152,7 @@
         parentTitles: []
       }));
     });
+    TM.applyEmbedded(model, embedded);
 
     return model;
   }
@@ -209,6 +212,8 @@
       timestamp: Date.now(),
       platform: 'web'
     }, (state && state.envelope) || {}, { timestamp: Date.now(), data });
+    const embedded = TM.getEmbedded(model);
+    if (embedded) data.__tabmigrate = embedded;
     return JSON.stringify(bundle, null, 2);
   }
 

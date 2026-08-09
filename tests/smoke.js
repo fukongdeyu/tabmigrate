@@ -167,6 +167,113 @@ function testEdgeCases() {
   );
 }
 
+function embeddedSource() {
+  return JSON.stringify({
+    navConfig: [{
+      id: 'embedded-group',
+      name: 'Embedded',
+      icon: 'home',
+      children: [
+        { id: 'embedded-component', type: 'component', name: 'Weather', config: { city: 'Shanghai' } },
+        { id: 'embedded-link', type: 'icon', name: 'Example', url: 'https://example.com', src: 'example.svg' }
+      ]
+    }],
+    baseConfig: { language: 'zh-CN', custom: true },
+    notes: [{ id: 'note-1', text: 'keep me' }],
+    todo: [{ id: 'todo-1', text: 'keep me too' }],
+    stocks: []
+  });
+}
+
+function embeddedValue(formatId, raw) {
+  const data = JSON.parse(raw);
+  if (formatId === 'itab') return data.__tabmigrate;
+  if (formatId === 'wetab' || formatId === 'infinity') return data.data.__tabmigrate;
+  if (formatId === 'leaftab') return data.meta.__tabmigrate;
+  return null;
+}
+
+function testEmbeddedPreservation() {
+  const source = embeddedSource();
+  const targets = ['leaftab', 'wetab', 'infinity'];
+
+  targets.forEach(target => {
+    const converted = TabMigrate.convertDetailed('itab', target, source, {
+      preserve: true,
+      sourceFileName: 'embedded.itabdata'
+    });
+    const embedded = embeddedValue(target, converted.content);
+    assert.ok(embedded, target + ' embedded preservation');
+    assert.strictEqual(converted.content.includes('.tabmigrate-meta.json'), false);
+
+    const targetModel = TabMigrate.parse(target, converted.content);
+    assert.ok(
+      targetModel.preserved.some(item => item.sourceType === 'component'),
+      target + ' reads embedded preserved item'
+    );
+
+    const restored = TabMigrate.convertDetailed(target, 'itab', converted.content);
+    assert.strictEqual(countTopLevelType(restored.content, 'component'), 1);
+    assert.deepStrictEqual(JSON.parse(restored.content).baseConfig, {
+      language: 'zh-CN',
+      custom: true
+    });
+  });
+
+  let currentFormat = 'itab';
+  let currentContent = source;
+  ['wetab', 'infinity', 'leaftab'].forEach(target => {
+    const converted = TabMigrate.convertDetailed(currentFormat, target, currentContent, {
+      preserve: true
+    });
+    currentFormat = target;
+    currentContent = converted.content;
+  });
+  const chained = TabMigrate.convertDetailed(currentFormat, 'itab', currentContent);
+  assert.strictEqual(countTopLevelType(chained.content, 'component'), 1);
+
+  const malformedCases = [
+    ['itab', JSON.stringify(Object.assign(JSON.parse(source), { __tabmigrate: '{bad' }))],
+    ['wetab', JSON.stringify(Object.assign(JSON.parse(TabMigrate.serialize('wetab', TabMigrate.parse('wetab', JSON.stringify({
+      data: { 'store-icon': { icons: [{ name: 'Safe', children: [] }] } }
+    })))), {
+      data: Object.assign(
+        JSON.parse(TabMigrate.serialize('wetab', TabMigrate.parse('wetab', JSON.stringify({
+          data: { 'store-icon': { icons: [{ name: 'Safe', children: [] }] } }
+        })))).data,
+        { __tabmigrate: '{bad' }
+      )
+    }))],
+    ['infinity', JSON.stringify({
+      data: {
+        site: { sites: [[]] },
+        __tabmigrate: '{bad'
+      }
+    })],
+    ['leaftab', JSON.stringify(Object.assign(
+      JSON.parse(TabMigrate.serialize('leaftab', TabMigrate.parse('leaftab', JSON.stringify({
+        type: 'leaftab_engine_bundle',
+        version: 1,
+        engine: {
+          files: {
+            'leaftab/v1/packs/scenarios.pack.json': JSON.stringify({
+              entities: { s1: { id: 's1', type: 'scenario', name: 'Safe' } },
+              order: { ids: ['s1'] }
+            }),
+            'leaftab/v1/packs/shortcut-orders.pack.json': JSON.stringify({ orders: { s1: { ids: [] } } })
+          }
+        }
+      })))), {
+        meta: { __tabmigrate: '{bad' }
+      }
+    ))]
+  ];
+
+  malformedCases.forEach(([formatId, raw]) => {
+    assert.doesNotThrow(() => TabMigrate.parse(formatId, raw), formatId + ' ignores malformed embedded data');
+  });
+}
+
 function testOptionalRealSamples() {
   [
     ['wetab', process.env.TABMIGRATE_WETAB_SAMPLE],
@@ -202,6 +309,7 @@ function testGoldenSample() {
 testMockRoundTrips();
 testPreservationRoundTrip();
 testEdgeCases();
+testEmbeddedPreservation();
 testGoldenSample();
 testOptionalRealSamples();
 console.log('PASS all TabMigrate smoke tests');

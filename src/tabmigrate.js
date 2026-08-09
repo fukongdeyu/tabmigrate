@@ -136,6 +136,57 @@ function TM_nowISO() {
     '.' + pad(d.getUTCMilliseconds(), 3) + 'Z';
 }
 
+const TM_EMBEDDED_TYPE = 'tabmigrate-embedded';
+
+function TM_parseEmbedded(value) {
+  let data = value;
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data);
+    } catch (e) {
+      return null;
+    }
+  }
+  if (!data || typeof data !== 'object' ||
+    data.type !== TM_EMBEDDED_TYPE ||
+    data.schemaVersion !== 1 ||
+    !Array.isArray(data.preserved) ||
+    !data.preservation ||
+    typeof data.preservation !== 'object') {
+    return null;
+  }
+  return data;
+}
+
+function TM_applyEmbedded(model, value) {
+  const data = TM_parseEmbedded(value);
+  if (!data) return false;
+
+  if (!model.preserved) model.preserved = [];
+  const existingIds = new Set(model.preserved.map(item => item && item.id).filter(Boolean));
+  data.preserved.forEach(item => {
+    if (!item || !item.id || existingIds.has(item.id)) return;
+    model.preserved.push(TM_clone(item));
+    existingIds.add(item.id);
+  });
+  model.preservation = Object.assign(
+    {},
+    TM_clone(data.preservation || {}),
+    model.preservation || {}
+  );
+  model.metadata = Object.assign({}, model.metadata || {}, {
+    type: 'tabmigrate-meta',
+    schemaVersion: 1,
+    originFormat: data.originFormat || data.sourceFormat || '',
+    embedded: true
+  });
+  return true;
+}
+
+function TM_getEmbedded(model) {
+  return model && model.embeddedPayload ? TM_clone(model.embeddedPayload) : null;
+}
+
 // ============ 核心引擎 ============
 
 /**
@@ -238,7 +289,15 @@ const TabMigrate = (function () {
     convertDetailed(sourceFormatId, targetFormatId, rawData, options = {}) {
       const model = this.parse(sourceFormatId, rawData);
       if (options.metadata) mergeMetadata(model, options.metadata);
-      const content = this.serialize(targetFormatId, model);
+      model.embeddedPayload = options.preserve
+        ? this.createEmbeddedPayload(model, sourceFormatId, targetFormatId)
+        : null;
+      let content;
+      try {
+        content = this.serialize(targetFormatId, model);
+      } finally {
+        delete model.embeddedPayload;
+      }
       const metadata = options.preserve
         ? this.createMetadata(model, sourceFormatId, targetFormatId, options.sourceFileName)
         : null;
@@ -248,6 +307,36 @@ const TabMigrate = (function () {
         metadata,
         counts: TM_countModel(model)
       };
+    },
+
+    createEmbeddedPayload(model, sourceFormatId, targetFormatId) {
+      const preserved = TM_clone(model.preserved || []);
+      const preservation = TM_clone(model.preservation || {});
+      if (preserved.length === 0 && Object.keys(preservation).length === 0) {
+        return null;
+      }
+      const previous = model.metadata || {};
+      return {
+        type: TM_EMBEDDED_TYPE,
+        schemaVersion: 1,
+        originFormat: previous.originFormat || sourceFormatId,
+        sourceFormat: sourceFormatId,
+        targetFormat: targetFormatId,
+        preserved,
+        preservation
+      };
+    },
+
+    parseEmbedded(value) {
+      return TM_parseEmbedded(value);
+    },
+
+    applyEmbedded(model, value) {
+      return TM_applyEmbedded(model, value);
+    },
+
+    getEmbedded(model) {
+      return TM_getEmbedded(model);
     },
 
     /**
@@ -320,7 +409,10 @@ if (typeof window !== 'undefined') {
     makeLink: TM_makeLink,
     makeFolder: TM_makeFolder,
     genId: TM_genId,
-    nowISO: TM_nowISO
+    nowISO: TM_nowISO,
+    parseEmbedded: value => TM_parseEmbedded(value),
+    applyEmbedded: (model, value) => TM_applyEmbedded(model, value),
+    getEmbedded: model => TM_getEmbedded(model)
   };
 }
 if (typeof module !== 'undefined' && module.exports) {
@@ -336,6 +428,12 @@ if (typeof module !== 'undefined' && module.exports) {
     TM_makeLink,
     TM_makeFolder,
     TM_genId,
-    TM_nowISO
+    TM_nowISO,
+    parseEmbedded: TM_parseEmbedded,
+    applyEmbedded: TM_applyEmbedded,
+    getEmbedded: TM_getEmbedded,
+    TM_parseEmbedded,
+    TM_applyEmbedded,
+    TM_getEmbedded
   };
 }
