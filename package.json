@@ -1,0 +1,19 @@
+{
+  "name": "tabmigrate-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TabMigrate 浏览器插件：本地优先的书签整理与四格式备份导出工具。",
+  "type": "commonjs",
+  "scripts": {
+    "verify": "node scripts/verify.js",
+    "check": "node scripts/check-assets.js",
+    "verify:all": "node scripts/verify.js && node scripts/check-assets.js",
+    "e2e": "node scripts/e2e.js",
+    "validate:real": "node scripts/validate-real.js",
+    "test": "node scripts/verify.js && node scripts/check-assets.js"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "fake-indexeddb": "^5.0.2"
+  }
+}

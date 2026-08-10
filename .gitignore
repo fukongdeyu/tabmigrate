@@ -1,0 +1,19 @@
+# 依赖
+node_modules/
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+*.swp
+
+# 真实备份与隐私数据（严禁提交）
+*.itabdata
+*.leaftab
+*.data
+*.infinity
+private/
+secrets/
+*.key
+
+# 日志
+*.log

@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "TabMigrate",
+  "version": "1.0.0",
+  "description": "本地优先的浏览器书签整理工具：收藏当前页面、整理书签树、把选中的书签导出成 iTab / LeafTab / WeTab / Infinity 可导入的备份格式。非官方兼容工具，数据只在你本机处理。",
+  "icons": {
+    "16": "favicon-32.png",
+    "32": "favicon-32.png",
+    "48": "favicon-32.png",
+    "128": "favicon-32.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "TabMigrate - 收藏当前页面",
+    "default_icon": {
+      "16": "favicon-32.png",
+      "32": "favicon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "bookmarks",
+    "storage",
+    "contextMenus",
+    "downloads",
+    "activeTab"
+  ],
+  "host_permissions": [],
+  "web_accessible_resources": [],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
+}

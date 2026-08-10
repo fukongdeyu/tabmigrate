@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 28px 20px 60px;
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: #f6f8f7; color: #1c2b26; font-size: 14px; line-height: 1.6;
+}
+.wrap { max-width: 720px; margin: 0 auto; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+.head h1 { font-size: 20px; margin: 0; color: #146c5b; }
+.head h1 small { font-weight: 400; font-size: 13px; color: #84938d; margin-left: 6px; }
+.ver { margin-left: auto; font-size: 12px; color: #9aa8a2; }
+
+.card {
+  background: #fff; border: 1px solid #e2e8e5; border-radius: 12px;
+  padding: 18px 20px; margin-bottom: 16px;
+}
+.card h2 { font-size: 15px; margin: 0 0 8px; }
+.desc { color: #6b7d76; font-size: 13px; margin: 0 0 12px; }
+.desc.small { font-size: 12px; color: #9aa8a2; margin-top: 12px; margin-bottom: 0; }
+.desc code { background: #eef3f1; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+.row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+.row > span { min-width: 130px; color: #4a5a54; }
+.row select {
+  flex: 1; max-width: 280px; padding: 7px 9px;
+  border: 1px solid #cdd8d3; border-radius: 7px; background: #fff; font-size: 13px;
+}
+.row.check { align-items: flex-start; }
+.row.check > span { min-width: 0; flex: 1; }
+.row.check em { font-style: normal; color: #9aa8a2; font-size: 12px; }
+
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn {
+  padding: 7px 14px; border: 1px solid #cdd8d3; border-radius: 7px; background: #fff;
+  cursor: pointer; font-size: 13px; color: #1c2b26; text-decoration: none; display: inline-block;
+}
+.btn:hover { filter: brightness(0.97); }
+.btn.primary { background: #146c5b; border-color: #146c5b; color: #fff; font-weight: 600; }
+.btn.danger { color: #b23b3b; border-color: #e8c9c9; }
+.btn.danger:hover { background: #fbeaea; }
+
+.hint-inline { font-size: 12px; color: #146c5b; }
+.hint-inline.err { color: #b23b3b; }
+.stat-line {
+  background: #f1f6f4; border-radius: 8px; padding: 10px 12px;
+  font-size: 13px; color: #4a5a54;
+}
+.perm { margin: 0 0 12px; padding-left: 20px; font-size: 13px; color: #4a5a54; }
+.perm li { margin-bottom: 6px; }
+.perm b { color: #146c5b; font-family: ui-monospace, Consolas, monospace; }

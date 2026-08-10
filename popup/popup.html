@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="popup.css">
+  <title>TabMigrate - 收藏</title>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <span class="logo">TabMigrate</span>
+      <span class="sub">收藏当前页面</span>
+    </header>
+
+    <label class="field">
+      <span>标题</span>
+      <input id="title" type="text" placeholder="页面标题" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>链接</span>
+      <input id="url" type="text" placeholder="https://..." autocomplete="off">
+    </label>
+    <label class="field">
+      <span>保存到</span>
+      <select id="folder"></select>
+    </label>
+
+    <div id="newFolderRow" class="field inline-row" hidden>
+      <input id="newFolderName" type="text" placeholder="新文件夹名称" autocomplete="off">
+      <button id="newFolderOk" class="btn small primary">建</button>
+      <button id="newFolderCancel" class="btn small">×</button>
+    </div>
+
+    <div class="actions">
+      <button id="save" class="btn primary">收藏</button>
+      <button id="newFolder" class="btn">新建文件夹</button>
+    </div>
+
+    <div class="links">
+      <button id="openManager" class="link-btn">打开管理器</button>
+      <button id="importBookmarks" class="link-btn">导入浏览器书签</button>
+      <button id="openOptions" class="link-btn">设置</button>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+
+  <!-- 加载顺序：核心 -> 格式 -> 工具/模型 -> 适配器 -> store -> 编排 -> 业务 -->
+  <script src="../src/core/tabmigrate.js"></script>
+  <script src="../src/core/formats/itab.js"></script>
+  <script src="../src/core/formats/leaftab.js"></script>
+  <script src="../src/core/formats/wetab.js"></script>
+  <script src="../src/core/formats/infinity.js"></script>
+  <script src="../src/utils/id.js"></script>
+  <script src="../src/models/node.js"></script>
+  <script src="../src/browser-api/adapter.js"></script>
+  <script src="../src/storage/store.js"></script>
+  <script src="../src/export/orchestrator.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
